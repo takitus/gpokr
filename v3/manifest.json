@@ -24,7 +24,7 @@
             "key": "showStats",
             "type": "switch",
             "label": "Player stats on avatars",
-            "hint": "VPIP / PFR / showdown wins, counted from the hands you watched",
+            "hint": "VPIP / PFR / showdown wins on the seats and the Tools panel of this session's players, counted from the hands you watched",
             "default": true
         },
         {

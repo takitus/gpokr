@@ -208,12 +208,24 @@ export function startPlayerStats(ctx, store) {
             el.append(row);
         }
     };
-    offs.push(ctx.ui.register("rail.panel", slot(ctx, (el) => {
+    // Shown with the badges: "Player stats on avatars" off takes it away too
+    // (3.0.0 showed it always, with no way to hide it). The counting goes on
+    // either way, so it is all there when switched back on.
+    const panelSlot = slot(ctx, (el) => {
         el.classList.add("gpt-root", "takitusTools-panel");
         panels.add(el);
         paintPanel(el);
         return { destroy() { panels.delete(el); } };
-    }), { title: "Tools" }));
+    });
+    let unregPanel = null;
+    const applyPanel = () => {
+        const on = setting("showStats") !== false;
+        if (on && !unregPanel) unregPanel = ctx.ui.register("rail.panel", panelSlot, { title: "Tools" });
+        else if (!on && unregPanel) { unregPanel(); unregPanel = null; }
+    };
+    applyPanel();
+    offs.push(ctx.settings.onChange("showStats", applyPanel));
+    offs.push(() => { if (unregPanel) unregPanel(); unregPanel = null; });
 
     const repaint = () => { paintBadges(); panels.forEach(paintPanel); };
     offs.push(store.subscribe(repaint));
