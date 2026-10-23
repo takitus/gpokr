@@ -79,7 +79,7 @@ export default {
         offs.push(() => store.dispose());
         const people = createPeople(ctx, store, prefs);
         // 3.0.0's stats: counted always, shown per its showStats setting.
-        offs.push(startPlayerStats(ctx, store));
+        offs.push(startPlayerStats(ctx, store, prefs, editors));
 
         offs.push(toggled(ctx, "handSummary", (c) => startHandSummary(c, tracker)));
         offs.push(toggled(ctx, "betReadout", (c) => startBetReadout(c, tracker, prefs, editors)));

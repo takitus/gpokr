@@ -738,3 +738,9 @@ html.gpt-seats body.dark-mode .iogc-Controls { box-shadow: none !important; }
 .takitusTools-panel-nickname,.takitusTools-panel-hands{opacity:.6 }
 .takitusTools-panel-stats,.takitusTools-panel-hands{font-variant-numeric:tabular-nums;white-space:nowrap }
 .takitusTools-panel-empty{padding:4px 0;color:#999;font-size:10px }
+
+/* The stats badge placed "beside the avatar" (shim): a tab in the seat's
+ * wrapper, flush on top of the avatar, or under the seat on the top row. */
+.gpt-stat-badge.is-out { position: absolute; z-index: 3; }
+.gpt-stat-badge.is-out.is-above { border-radius: 6px 6px 0 0; box-shadow: 0 -1px 3px rgba(0, 0, 0, .12); }
+.gpt-stat-badge.is-out.is-below { border-radius: 0 0 6px 6px; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }

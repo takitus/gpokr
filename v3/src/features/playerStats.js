@@ -14,6 +14,7 @@
  * that can still add a showdown win. */
 
 import { slot } from "../slot.js";
+import { openPanel, checkRow, choiceRow, hint } from "../lib/panel.js";
 
 const PREFLOP = 1;
 const MAIN_POT = 0;
@@ -101,14 +102,16 @@ function startTally(ctx, store) {
     return () => offs.forEach((o) => o && o());
 }
 
-/* "23/12/45%": VPIP / PFR (/ showdown wins), as whole percents. */
-export function badgeText(stat, format) {
-    const withSd = format !== "vpip-pfr";
-    if (!stat || !stat.hands) return withSd ? `${DASH}/${DASH}/${DASH}` : `${DASH}/${DASH}`;
+/* "23/12/45%": VPIP / PFR / showdown wins, as whole percents, each only when
+ * `parts` has it on. "" when none is. */
+export function badgeText(stat, parts) {
+    const has = stat && stat.hands;
     const pct = (n) => Math.round((n / stat.hands) * 100);
-    const base = `${pct(stat.vpip)}/${pct(stat.pfr)}`;
-    if (!withSd) return base;
-    return `${base}/${stat.showdowns ? Math.round((stat.sdWins / stat.showdowns) * 100) + "%" : DASH}`;
+    const out = [];
+    if (parts.vpip) out.push(has ? pct(stat.vpip) : DASH);
+    if (parts.pfr) out.push(has ? pct(stat.pfr) : DASH);
+    if (parts.sd) out.push(has && stat.showdowns ? Math.round((stat.sdWins / stat.showdowns) * 100) + "%" : DASH);
+    return out.join("/");
 }
 /* The badge's tooltip, the numbers in words. */
 export function statTitle(name, stat, nickname, note) {
@@ -127,13 +130,23 @@ export function statTitle(name, stat, nickname, note) {
     return lines.join("\n");
 }
 
-export function startPlayerStats(ctx, store) {
+/* What the badge shows and where, from its editor (kept in this browser).
+ * The host's own settings are the defaults: "Show my own stats" (showMine)
+ * and the badge format (badgeFormat, VPIP / PFR with or without showdowns). */
+const PLACES = [["outside", "beside the avatar"], ["inside", "over the avatar"]];
+
+export function startPlayerStats(ctx, store, prefs, editors) {
     const setting = (k) => {
         const v = ctx.settings.get(k);
-        if (v !== undefined) return v;
+        if (v !== undefined && v !== null) return v;
         const s = (ctx.manifest.settings || []).find((x) => x.key === k);
         return s ? s.default : undefined;
     };
+    const opts = () => ({
+        vpip: true, pfr: true, sd: setting("badgeFormat") !== "vpip-pfr",
+        mine: !!setting("showMine"), panel: true, place: "outside",
+        ...((prefs && prefs.get("statsBadge")) || {}),
+    });
     const dark = () => ctx.theme && ctx.theme.mode() === "dark";
     const offs = [startTally(ctx, store)];
 
@@ -141,29 +154,67 @@ export function startPlayerStats(ctx, store) {
     const badges = new Set();
     const paintBadge = (v) => {
         const u = v.props && v.props.user;
-        const show = u && setting("showStats") !== false && (!v.props.isMe || setting("showMine"));
+        const o = opts();
+        const d = store.get();
+        const stat = u && d.stats[u.id];
+        const text = u ? badgeText(stat, o) : "";
+        const show = !!text && setting("showStats") !== false && (!v.props.isMe || o.mine);
         v.el.hidden = !show;
         v.badge.hidden = !show;
         if (!show) return;
-        const d = store.get();
-        const stat = d.stats[u.id];
         v.badge.className = "takitusTools-badge gpt-stat-badge" + (dark() ? " is-dark" : "");
-        v.badge.textContent = badgeText(stat, setting("badgeFormat"));
+        v.badge.textContent = text;
         v.badge.title = statTitle(u.name, stat, d.nicknames[u.id], d.notes[u.id]);
         if (!native) pin(v);
     };
     // Under the Chrome shim the slot is in the card's column, which clips
-    // everything to its left, where a side-by-side seat's avatar is. So the
-    // badge moves into the avatar's own box, along its top edge (inside it,
-    // where the table area's clipping top edge cannot cut it off either).
-    // ui2's own host places the slot itself.
+    // everything to its left, where a side-by-side seat's avatar is, so the
+    // badge is moved to where it is placed:
+    //   "inside": into the avatar's own box, over its top edge.
+    //   "outside": into the seat's wrapper (positioned, not clipped), as a tab
+    //     on top of the avatar; for a seat on the table area's top edge, which
+    //     clips, as a tab under the seat instead.
+    // ui2's own host places the slot itself, inside the player card.
     const native = !!ctx.react;
+    // A seat's lowest edge: its card, or the badge strip a stacked seat has
+    // under it (a sibling, not a child).
+    const seatBottom = (seat) => {
+        const next = seat.nextElementSibling;
+        const strip = next && next.classList.contains("iogc-PlayerPanel-badgesBelow") ? next : null;
+        return Math.max(seat.getBoundingClientRect().bottom, strip ? strip.getBoundingClientRect().bottom : 0);
+    };
     function pin(v) {
         const seat = v.el.closest(".iogc-PlayerPanel-portrait-container");
-        const box = seat && seat.querySelector(".iogc-PlayerPanelAvatar-portrait");
-        if (!box || v.badge.parentElement === box) return;
-        if (getComputedStyle(box).position === "static") box.style.position = "relative";
-        box.append(v.badge);
+        const av = seat && seat.querySelector(".iogc-PlayerPanelAvatar-portrait");
+        if (!av) return;
+        const b = v.badge;
+        if (opts().place === "inside") {
+            b.classList.remove("is-out", "is-above", "is-below");
+            Object.assign(b.style, { left: "", top: "", width: "" });
+            if (b.parentElement !== av) {
+                if (getComputedStyle(av).position === "static") av.style.position = "relative";
+                av.append(b);
+            }
+            return;
+        }
+        const host = seat.parentElement;
+        if (!host) return;
+        if (b.parentElement !== host) {
+            if (getComputedStyle(host).position === "static") host.style.position = "relative";
+            host.append(b);
+        }
+        const clip = seat.closest(".iogc-TableLayout");
+        const hr = host.getBoundingClientRect(), ar = av.getBoundingClientRect();
+        const h = b.offsetHeight || 16;
+        const above = !clip || ar.top - clip.getBoundingClientRect().top >= h + 2;
+        b.classList.add("is-out");
+        b.classList.toggle("is-above", above);
+        b.classList.toggle("is-below", !above);
+        Object.assign(b.style, {
+            left: ar.left - hr.left + "px",
+            width: ar.width + "px",
+            top: (above ? ar.top - hr.top - h : seatBottom(seat) - hr.top) + "px",
+        });
     }
     const paintBadges = () => badges.forEach(paintBadge);
     // ui2 may redraw a seat's avatar box; follow it.
@@ -202,7 +253,7 @@ export function startPlayerStats(ctx, store) {
             if (nick) name.append(Object.assign(document.createElement("span"), { className: "takitusTools-panel-nickname", textContent: " " + nick }));
             row.append(
                 name,
-                Object.assign(document.createElement("span"), { className: "takitusTools-panel-stats", textContent: badgeText(stat, setting("badgeFormat")) }),
+                Object.assign(document.createElement("span"), { className: "takitusTools-panel-stats", textContent: badgeText(stat, opts()) }),
                 Object.assign(document.createElement("span"), { className: "takitusTools-panel-hands", textContent: stat.hands + (stat.hands === 1 ? " hand" : " hands") }),
             );
             el.append(row);
@@ -219,7 +270,7 @@ export function startPlayerStats(ctx, store) {
     });
     let unregPanel = null;
     const applyPanel = () => {
-        const on = setting("showStats") !== false;
+        const on = setting("showStats") !== false && opts().panel;
         if (on && !unregPanel) unregPanel = ctx.ui.register("rail.panel", panelSlot, { title: "Tools" });
         else if (!on && unregPanel) { unregPanel(); unregPanel = null; }
     };
@@ -228,6 +279,28 @@ export function startPlayerStats(ctx, store) {
     offs.push(() => { if (unregPanel) unregPanel(); unregPanel = null; });
 
     const repaint = () => { paintBadges(); panels.forEach(paintPanel); };
+    if (prefs) offs.push(prefs.onChange((k) => { if (k === "statsBadge") { applyPanel(); repaint(); } }));
+
+    /* ----- the editor: each number on or off, the panel, the placement ----- */
+    const set = (patch) => prefs.set("statsBadge", { ...opts(), ...patch });
+    const openEditor = () => openPanel(ctx, {
+        id: "playerStats", title: "player stats", width: 290,
+        build(body, reg) {
+            body.append(
+                checkRow("VPIP (plays a hand)", { get: () => opts().vpip, set: (b) => set({ vpip: b }), hint: "share of hands they put money in preflop" }, reg),
+                checkRow("PFR (raises preflop)", { get: () => opts().pfr, set: (b) => set({ pfr: b }), hint: "share of hands they raised preflop" }, reg),
+                checkRow("Showdown wins", { get: () => opts().sd, set: (b) => set({ sd: b }), hint: "share of showdowns they won" }, reg),
+                checkRow("My own stats", { get: () => opts().mine, set: (b) => set({ mine: b }) }, reg),
+                checkRow("Tools panel (players this session)", { get: () => opts().panel, set: (b) => set({ panel: b }) }, reg),
+            );
+            if (!native) {
+                body.append(choiceRow("badge", PLACES, { get: () => opts().place, set: (v) => set({ place: v }) }, reg));
+                body.append(hint("Beside the avatar: a tab on top of it, or under the seat for the top row of seats. Over the avatar: along its top edge."));
+            }
+            body.append(hint("Turn every number off to hide the badges and keep only the tooltip's counting; stats are counted either way."));
+        },
+    });
+    if (editors && prefs) offs.push(editors.set("showStats", [{ label: "edit", open: openEditor }]));
     offs.push(store.subscribe(repaint));
     for (const k of ["showStats", "showMine", "badgeFormat"]) offs.push(ctx.settings.onChange(k, repaint));
     if (ctx.theme && ctx.theme.onChange) offs.push(ctx.theme.onChange(paintBadges));

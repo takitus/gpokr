@@ -8,7 +8,7 @@
  * writes, rebuilding it without any key it does not know, so nothing else can
  * safely live there. */
 
-const KEYS = ["chatButtons", "betButtons", "look", "betReadout", "playerNicks", "playerNotes"];
+const KEYS = ["chatButtons", "betButtons", "look", "betReadout", "playerNicks", "playerNotes", "statsBadge"];
 
 export function createPrefs(ctx) {
     const local = ctx.storage.local;
