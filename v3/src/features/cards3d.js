@@ -12,7 +12,7 @@
  * Faces come straight from ui2's card canvases, so a 3D card is exactly the
  * card ui2 would have drawn (four colours included, when they are on). */
 
-import { findPixiApp } from "../lib/pixi.js";
+import { findPixiApp, tableSizeScale } from "../lib/pixi.js";
 import { readCards } from "../lib/pixiCards.js";
 import { cardStr } from "../lib/cards.js";
 
@@ -48,6 +48,8 @@ export function startCards3d(ctx, look, backStyle) {
         raf = requestAnimationFrame(frame);
         const api = T3D();
         const L = look.get();
+        // Thickness in CSS px at the usual table size, scaled with ui2's table.
+        const THICK = Math.round(L.cardThick * tableSizeScale() * 10) / 10;
         if (!api || !api.isOn()) { dropAll(); return; }
         const app = findPixiApp();
         const cv = document.querySelector("#GGame [data-table-shape] canvas");
@@ -77,7 +79,7 @@ export function startCards3d(ctx, look, backStyle) {
                 // Whatever ui2 has in the slot now is ours to cover, square or not.
                 sprite.renderable = false;
                 if (rec) rec.sprites.add(sprite); else loose.add(sprite);
-                if (rec && rec.handle.thickness() !== L.cardThick) rec.handle.setThickness(L.cardThick);
+                if (rec && rec.handle.thickness() !== THICK) rec.handle.setThickness(THICK);
                 const rect = boardRect(cr, slot, sprite);
                 const instant = first || !L.dealAnim || document.hidden;
                 if (!up) {
@@ -88,7 +90,7 @@ export function startCards3d(ctx, look, backStyle) {
                     if (!rect) continue;
                     const handle = api.dealCard(rect, null, {
                         faceDown: true, instant, delay: instant ? 0 : fresh++ * STAGGER,
-                        backStyle: backStyle(), thickness: L.cardThick,
+                        backStyle: backStyle(), thickness: THICK,
                     });
                     if (handle) board.set(slot, { handle, card: null, face: null, epoch, gameId: gi.gameId, sprites: new Set([sprite]) });
                     continue;
@@ -118,7 +120,7 @@ export function startCards3d(ctx, look, backStyle) {
                 if (!face || !rect) continue;
                 const handle = api.dealCard(rect, face, {
                     instant, delay: instant ? 0 : fresh++ * STAGGER,
-                    backStyle: backStyle(), thickness: L.cardThick,
+                    backStyle: backStyle(), thickness: THICK,
                 });
                 if (handle) board.set(slot, { handle, card, face, epoch, gameId: gi.gameId, sprites: new Set([sprite]) });
             }
@@ -154,11 +156,11 @@ export function startCards3d(ctx, look, backStyle) {
                         if (!rec.sprites.includes(s)) rec.sprites.push(s);
                         s.renderable = false;
                     }
-                    rec.handle.move(rect, L.cardThick);
+                    rec.handle.move(rect, THICK);
                     continue;
                 }
                 if (rec) dropBack(node);
-                const handle = api.parkCardBack(rect, { thickness: L.cardThick, backStyle: backStyle() });
+                const handle = api.parkCardBack(rect, { thickness: THICK, backStyle: backStyle() });
                 if (!handle) continue;
                 for (const s of sprites) s.renderable = false;
                 backs.set(node, { handle, sprites, epoch });

@@ -1764,39 +1764,43 @@
 
     // Measured off-screen: the canvas has to be sized before there is a canvas to
     // measure on.
-    let plateFont = "600 13px Arial, Helvetica, sans-serif";
+    // Everything about a plate is drawn at a scale k: 1 is the size it was
+    // designed at, and a table the site draws bigger (its --table-scale) asks
+    // for a proportionally bigger plate, so the value keeps its size against
+    // the chips it labels.
+    const plateFont = (k) => `600 ${13 * (k || 1)}px Arial, Helvetica, sans-serif`;
     let plateMeasure = null;
-    function plateCtx() {
+    function plateCtx(k) {
         if (!plateMeasure) {
             const c = document.createElement("canvas").getContext("2d");
             if (!c) return null;
             plateMeasure = c;
         }
-        plateMeasure.font = plateFont;
+        plateMeasure.font = plateFont(k);
         return plateMeasure;
     }
     // Cap height of a FIXED reference, not of the label: measuring the label itself
     // would make the tab a different height for "$25" than for "$1,375" (the comma
     // descends), and the plate would jiggle every time the amount changed.
-    function plateAscent() {
-        const c = plateCtx();
-        if (!c) return 9.5;
+    function plateAscent(k) {
+        const c = plateCtx(k);
+        if (!c) return 9.5 * (k || 1);
         const m = c.measureText("$0");
-        return m.actualBoundingBoxAscent || 9.5;
+        return m.actualBoundingBoxAscent || 9.5 * (k || 1);
     }
-    function plateTabWidth(label) {
-        const c = plateCtx();
-        if (!c) return PLATE.TAB_MIN_W;
-        return Math.max(PLATE.TAB_MIN_W,
-            Math.ceil(c.measureText(label).width) + PLATE.PAD * 2);
+    function plateTabWidth(label, k) {
+        const c = plateCtx(k);
+        if (!c) return PLATE.TAB_MIN_W * k;
+        return Math.max(PLATE.TAB_MIN_W * k,
+            Math.ceil(c.measureText(label).width) + PLATE.PAD * k * 2);
     }
     // Digits sit PAD from the top and PAD from the bottom of the tab, which is the
     // same PAD they get left and right. Descenders (the comma) eat into the bottom
     // padding rather than adding to the height — centring on the comma instead of on
     // the figures would leave the digits looking high.
-    const plateTabHeight = () => plateAscent() + PLATE.PAD * 2;
+    const plateTabHeight = (k) => plateAscent(k) + PLATE.PAD * k * 2;
 
-    function plateTexture(T, w, h, box, tab, label) {
+    function plateTexture(T, w, h, box, tab, label, k) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2) * 2;   // crisp text
         const cv = document.createElement("canvas");
         cv.width = Math.max(8, Math.round(w * dpr));
@@ -1829,13 +1833,13 @@
         g.fillStyle = PLATE.FILL;
         g.beginPath();
         path(box.x, box.y, box.w, box.h, Math.min(box.w, box.h) / 2);
-        path(tab.x, tab.y, tab.w, tab.h, Math.min(PLATE.TAB_R, tab.h / 2));
+        path(tab.x, tab.y, tab.w, tab.h, Math.min(PLATE.TAB_R * k, tab.h / 2));
         g.fill();
         g.fillStyle = PLATE.TEXT;
-        g.font = plateFont;
+        g.font = plateFont(k);
         g.textAlign = "center";
         g.textBaseline = "alphabetic";
-        g.fillText(label, tab.x + tab.w / 2, tab.y + PLATE.PAD + plateAscent());
+        g.fillText(label, tab.x + tab.w / 2, tab.y + PLATE.PAD * k + plateAscent(k));
 
         const tex = new T.CanvasTexture(cv);
         tex.colorSpace = T.SRGBColorSpace;
@@ -1864,6 +1868,7 @@
 
         let at = rect, amt = amount, gone = false, tabAt = null;
         let diam = (opts && opts.diameter) || 26;
+        let k = (opts && opts.scale) || 1;
         let avoid = (opts && opts.avoid) || [];
         const mine = s.epoch;
         // Cheap signature, so a poll that hands us the same cards is not a re-render.
@@ -1876,16 +1881,16 @@
             const f = feltFrame();
             if (!f) return;
             const label = "$" + Math.round(amt).toLocaleString();
-            const tw = plateTabWidth(label);
+            const tw = plateTabWidth(label, k);
             // The silhouette hugs the chips: the sprite footprint grown by however
             // much wider the drawn chip is than the 24px sprite it stands for, plus
             // the outline itself.
-            const grow = Math.max(0, (diam - 24) / 2) + PLATE.OUT;
+            const grow = Math.max(0, (diam - 24 * k) / 2) + PLATE.OUT * k;
             const sw = at.width + grow * 2, sh = at.height + grow * 2;
             // The tab starts INSIDE the silhouette by `join`, which is what fuses
             // the two into one shape. Clamped so a short stack cannot be swallowed.
-            const th = plateTabHeight();
-            const join = Math.min(PLATE.JOIN, sh / 2, PLATE.PAD);
+            const th = plateTabHeight(k);
+            const join = Math.min(PLATE.JOIN * k, sh / 2, PLATE.PAD * k);
             const cx = at.left + at.width / 2, cy = at.top + at.height / 2;
 
             // WHERE THE TAB GOES. Straight below is the nicest, but a stack near
@@ -1951,13 +1956,14 @@
             const bx = -sw / 2, by = -sh / 2, txo = ox - tw / 2, tyo = oy - th / 2;
             const minX = Math.min(bx, txo), maxX = Math.max(bx + sw, txo + tw);
             const minY = Math.min(by, tyo), maxY = Math.max(by + sh, tyo + th);
-            const w = maxX - minX + PLATE.MARGIN * 2;
-            const h = maxY - minY + PLATE.MARGIN * 2;
-            const box = { x: bx - minX + PLATE.MARGIN, y: by - minY + PLATE.MARGIN,
+            const M = PLATE.MARGIN * k;
+            const w = maxX - minX + M * 2;
+            const h = maxY - minY + M * 2;
+            const box = { x: bx - minX + M, y: by - minY + M,
                 w: sw, h: sh };
-            const tab = { x: txo - minX + PLATE.MARGIN, y: tyo - minY + PLATE.MARGIN,
+            const tab = { x: txo - minX + M, y: tyo - minY + M,
                 w: tw, h: th };
-            const tex = plateTexture(T, w, h, box, tab, label);
+            const tex = plateTexture(T, w, h, box, tab, label, k);
             if (tex) {
                 if (mat.map) mat.map.dispose();
                 mat.map = tex;
@@ -1975,9 +1981,10 @@
         s.needsRender = Math.max(s.needsRender, 2);
 
         return {
-            move(r, newAmount, newDiam, newAvoid) {
+            move(r, newAmount, newDiam, newAvoid, newScale) {
                 if (gone || session !== s || s.epoch !== mine) return;
                 let dirty = false;
+                if (newScale != null && Math.abs(newScale - k) > 0.001) { k = newScale; dirty = true; }
                 if (newDiam != null && newDiam !== diam) { diam = newDiam; dirty = true; }
                 if (newAvoid) {
                     const ns = sig(newAvoid);

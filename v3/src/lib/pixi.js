@@ -46,3 +46,16 @@ export function findFelt(app) {
     const w = app.renderer.width / (app.renderer.resolution || 1);
     return b && b.width > w * 0.6 ? sprite : null;
 }
+
+/* How much bigger than its usual size ui2 is drawing the table right now.
+ * ui2 scales the whole table with the window (its --table-scale; players can
+ * turn the scaling off in its settings), and draws its chips and cards at that
+ * scale. The sizes we draw at in CSS px (chip diameter and thickness, card
+ * thickness, the value plates) were tuned at a table scale of about 1.2, the
+ * usual window, so they are multiplied by this to keep step with ui2's own. */
+const TUNED_AT = 1.2;
+export function tableSizeScale() {
+    const el = document.querySelector("#GGame .iogc-TableLayout");
+    const v = el ? parseFloat(getComputedStyle(el).getPropertyValue("--table-scale")) : NaN;
+    return isFinite(v) && v > 0 ? v / TUNED_AT : 1;
+}

@@ -23,7 +23,7 @@
  * above ours, so they would lie dark on our discs) and the classic value
  * plate, the stack's silhouette and amount, takes their place. */
 
-import { findPixiApp } from "../lib/pixi.js";
+import { findPixiApp, tableSizeScale } from "../lib/pixi.js";
 import { playClink } from "../lib/sounds.js";
 import { readCards } from "../lib/pixiCards.js";
 
@@ -136,7 +136,9 @@ export function startChips3d(ctx, look) {
         const api = T3D();
         const L = look.get();
         if (!api || !api.isOn() || !L.chips3d) { unparkAll(); return; }
-        const DIAM = L.chipDiam, THICK = L.chipThick;
+        // Sized with ui2's table: bigger window, bigger table, bigger chips.
+        const K = Math.round(tableSizeScale() * 100) / 100;
+        const DIAM = L.chipDiam * K, THICK = L.chipThick * K;
         const app = findPixiApp();
         const cv = document.querySelector("#GGame [data-table-shape] canvas");
         if (!app || !cv) return;
@@ -250,9 +252,9 @@ export function startChips3d(ctx, look) {
                 .filter(Boolean).map((r) => ({ ...pad(r, PLATE_GAP), w: 4 }));
             const avoid = cardRects.concat([...feet].filter(([o]) => o !== grp.node).map(([, f]) => pad(f, 5)), tabs);
             const pl = plates.get(grp.node);
-            if (pl && pl.epoch === epoch && !pl.handle.isGone()) { pl.handle.move(foot, grp.amount, DIAM, avoid); continue; }
+            if (pl && pl.epoch === epoch && !pl.handle.isGone()) { pl.handle.move(foot, grp.amount, DIAM, avoid, K); continue; }
             if (pl) dropPlate(grp.node);
-            const handle = api.parkStackPlate(foot, grp.amount, { diameter: DIAM, avoid });
+            const handle = api.parkStackPlate(foot, grp.amount, { diameter: DIAM, avoid, scale: K });
             if (handle) plates.set(grp.node, { handle, epoch });
         }
         for (const g of [...plates.keys()]) if (!feet.has(g)) dropPlate(g);
