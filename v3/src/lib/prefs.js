@@ -15,7 +15,7 @@ export function createPrefs(ctx) {
     const doc = {};
     for (const k of KEYS) {
         const v = local.get(k);
-        if (v !== undefined) doc[k] = v;
+        if (v != null) doc[k] = v;   // ui2 returns null for a missing key
     }
     const subs = new Set();
     return {

@@ -355,7 +355,8 @@ export function createContext({ client, manifest, base, settings, onDispose }) {
         },
         storage: {
             local: {
-                get(k) { try { const v = localStorage.getItem(localKey(k)); return v == null ? undefined : JSON.parse(v); } catch (e) { return undefined; } },
+                // null when missing or unreadable, as ui2's host returns it.
+                get(k) { try { const v = localStorage.getItem(localKey(k)); return v == null ? null : JSON.parse(v); } catch (e) { return null; } },
                 set(k, v) { try { localStorage.setItem(localKey(k), JSON.stringify(v)); } catch (e) { LOG(e); } },
                 remove(k) { try { localStorage.removeItem(localKey(k)); } catch (e) { /* ignore */ } },
             },
