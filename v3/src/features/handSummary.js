@@ -173,7 +173,7 @@ function buildPanel(hand, open, onToggle) {
         a.href = `/games/${hand.gameId}`;
         a.target = "_blank";
         a.rel = "noopener";
-        row.append(a);
+        panel.append(a);
     }
     return panel;
 }

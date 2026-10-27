@@ -68,6 +68,7 @@ body.dark-mode .gpt-root {
 .gpt-sumbox-empty { color: var(--gpt-dim); padding: 10px 12px; }
 
 .gpt-sum {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 5px;
@@ -81,7 +82,7 @@ body.dark-mode .gpt-root {
     box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 1px 0 rgba(255, 255, 255, .08) inset, 0 2px 5px rgba(0, 0, 0, .35);
 }
 .gpt-sum.is-live { opacity: .8; }
-.gpt-sum-win { font: bold 12px/1.3 Arial, sans-serif; }
+.gpt-sum-win { font: bold 12px/1.3 Arial, sans-serif; padding-right: 48px; }
 .gpt-sum-live { font-weight: normal; font-style: italic; opacity: .8; }
 .gpt-sum-cardrow { display: flex; align-items: flex-start; gap: 14px; }
 .gpt-sum-col { display: flex; flex-direction: column; gap: 2px; }
@@ -108,7 +109,7 @@ body.dark-mode .gpt-root {
     border-radius: 5px; opacity: .7;
 }
 .gpt-sum-toggle:hover { opacity: 1; background: rgba(255, 255, 255, .14); }
-.gpt-sum-replay { align-self: flex-end; margin-left: auto; color: #9fd3ff; font: 11px Arial, sans-serif; }
+.gpt-sum-replay { position: absolute; top: 9px; right: 12px; color: #9fd3ff; font: 11px Arial, sans-serif; }
 
 /* per-player breakdown: name | cards | pre | flop | turn | river | total */
 .gpt-sum-detail[hidden] { display: none; }
