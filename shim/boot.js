@@ -1,5 +1,5 @@
 /* Starts GPokr Tools v3 under the Chrome shim. Loaded as a module into the
- * page's MAIN world by content-v3.js, or imported by hand from a local server
+ * page's MAIN world by content.js, or imported by hand from a local server
  * while developing. Settings come from the extension's storage through
  * window.postMessage({__gpt: "settings"}); without the extension (dev) every
  * switch sits at its manifest default.
@@ -12,10 +12,10 @@ import { findClient, createContext } from "./host.js";
 import { startSettingsRail } from "./settingsRail.js";
 
 const HERE = new URL(".", import.meta.url);
-// The extension's root: assets resolve against it (v3/style.css, vendor/,
-// 3d/, assets/), the same layout a release build publishes.
+// The extension's root: src/, extension.json and every asset (style.css,
+// vendor/, 3d/, assets/) resolve against it, the same layout the ui2 build
+// publishes.
 const ROOT = new URL("../", HERE);
-const V3 = new URL("v3/", ROOT);
 const LOG = (...a) => console.log("[gpokr-tools shim]", ...a);
 
 function settingsStore(manifest) {
@@ -86,7 +86,9 @@ async function main() {
     if (window.__gptShim) return;
     window.__gptShim = { version: 0 };
 
-    const manifest = await (await fetch(new URL("manifest.json", V3))).json();
+    // extension.json is ui2's manifest for this extension (the Chrome one has
+    // the root manifest.json to itself).
+    const manifest = await (await fetch(new URL("extension.json", ROOT))).json();
     adoptOldId(manifest.id);
     const settings = settingsStore(manifest);
     window.postMessage({ __gpt: "hello" }, "*");
@@ -128,7 +130,7 @@ async function main() {
         client = c;
         if (!client) return;
         try {
-            if (!ext) ext = (await import(new URL("src/index.js", V3).href)).default;
+            if (!ext) ext = (await import(new URL("src/index.js", ROOT).href)).default;
             ctx = createContext({ client, manifest, base: ROOT.href, settings });
             stop = await ext.activate(ctx);
             window.__gptShim.ctx = ctx;

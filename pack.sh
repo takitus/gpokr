@@ -22,6 +22,7 @@
 # don't ship it, and note it skips the source archive since nothing is minified.
 #
 # For a Firefox build, use ./pack_ff.sh (reuses this staging + adds the gecko id).
+# The ui2 extension build is separate: npm run build -> dist/ui2/ (build.mjs).
 #
 # For a local .crx instead: chrome://extensions -> Pack extension -> point it
 # at the staging dir. Keep the generated .pem out of git.
@@ -49,21 +50,26 @@ SRC_STAGE="dist/$SRC_NAME"
 rm -rf "$STAGE" "dist/$NAME.zip" "$SRC_STAGE" "dist/$SRC_NAME.zip"
 # esbuild creates its own output dirs; these are for the --no-minify path below,
 # which is a plain cp and won't make them itself.
-mkdir -p "$STAGE/vendor" "$STAGE/3d" "$STAGE/bridge"
+mkdir -p "$STAGE/vendor" "$STAGE/3d" "$STAGE/shim" "$STAGE/src"
 
-# Everything that gets minified: our own code plus the vendored three.js build.
-# (vendor/three.iife.js is itself generated — see vendor/README.md.) Split by
-# directory so the source archive can rebuild the same layout; esbuild's
-# --outbase=. below keeps 3d/ and vendor/ nested in the output.
-BUILT_TOP="content.js odds.js deck-svg.js popup.js overlay.css dark.css"
+# Everything that gets minified: our own code plus the vendored three.iife.js build
+# (itself generated — see vendor/README.md). Each file is minified on its own,
+# with no bundling, so the package keeps the repo's layout file for file:
+# shim/boot.js imports src/index.js as plain ES modules, and the features load
+# style.css, 3d/, vendor/ and assets/ by URL relative to the extension root
+# (ctx.assets.url). esbuild's --outbase=. keeps every directory nested.
+BUILT_TOP="content.js popup.js odds.js style.css"
+BUILT_SHIM="shim/boot.js shim/host.js shim/settingsRail.js shim/shim.css"
+BUILT_SRC="$(find src -name '*.js' | sort | tr '\n' ' ')"
 BUILT_3D="3d/chips3d.js 3d/table3d.js 3d/coin3d.js 3d/props3d.js"
-# The page-world WebSocket tap. Also a web_accessible_resource, because the
-# site-hosted build fetches it by URL instead of getting it as a content script.
-BUILT_BRIDGE="bridge/ws-monitor.js"
 BUILT_VENDOR="vendor/three.iife.js"
-BUILT="$BUILT_TOP $BUILT_3D $BUILT_BRIDGE $BUILT_VENDOR"
-# Everything copied through byte-for-byte.
-VERBATIM="manifest.json popup.html"
+BUILT="$BUILT_TOP $BUILT_SHIM $BUILT_SRC $BUILT_3D $BUILT_VENDOR"
+# Everything copied through byte-for-byte. extension.json is ui2's manifest for
+# this extension (features and their switches), which the shim and the popup
+# read at runtime. It must not be called manifest.json: the Web Store refuses a
+# package holding a second one.
+VERBATIM="manifest.json popup.html extension.json"
+
 # Runtime assets the page loads by URL (manifest web_accessible_resources is the
 # matching "assets/*" wildcard). The whole directory ships, so adding a 3D model
 # or an image means dropping the file in assets/ — no edit here. Design sources
@@ -73,13 +79,12 @@ VERBATIM="manifest.json popup.html"
 ASSETS="assets"
 # Checked below because the directory copy can't catch a file that was renamed
 # or deleted upstream. Only the ones something else hardcodes belong here:
-# dark.css:62 builds a chrome-extension URL for table.png, 3d/table3d.js does the
-# same for gpokr-logo.svg, and content.js builds assets/backs/<style>.png from
-# CARD_BACK_STYLES (a missing one leaves the face-down cards blank, so it's worth
-# failing the build over; cardbacks.test.js checks the same set). Models are found
-# at runtime, not hardcoded, so they're deliberately absent — a per-model list is
-# what we're getting rid of.
-REQUIRED_ASSETS="assets/table.png assets/gpokr-logo.svg assets/backs/rosette.png assets/backs/lattice.png assets/backs/fan.png assets/backs/deco.png"
+# 3d/table3d.js builds a URL for gpokr-logo.svg, and v3's cardStyle builds
+# assets/backs/<style>.png from BACK_STYLES (src/features/cardStyle.js) (a missing one leaves the face-down
+# cards blank, so it's worth failing the build over). Models are found at
+# runtime, not hardcoded, so they're deliberately absent. The two entry points
+# the shim reaches by URL rather than through manifest.json ride along here too.
+REQUIRED_ASSETS="shim/boot.js src/index.js extension.json assets/gpokr-logo.svg assets/backs/rosette.png assets/backs/lattice.png assets/backs/fan.png assets/backs/deco.png"
 
 cp $VERBATIM "$STAGE/"
 cp -R icons "$STAGE/icons"
@@ -96,7 +101,7 @@ if [ "$MINIFY" -eq 1 ]; then
     # One invocation for all of them; --outbase keeps 3d/ and vendor/ nested.
     npx --yes "$ESBUILD" $BUILT --minify --outdir="$STAGE" --outbase=. >/dev/null
 else
-    for f in $BUILT; do cp "$f" "$STAGE/$f"; done
+    for f in $BUILT; do mkdir -p "$STAGE/$(dirname "$f")"; cp "$f" "$STAGE/$f"; done
 fi
 
 # Guard: every file the manifest references must exist in the package, plus the
@@ -120,6 +125,10 @@ DESC_LEN=${#DESC}
     exit 1
 }
 
+# Guard: the Web Store refuses a package with any manifest.json besides the root one.
+extra=$(cd "$STAGE" && find . -name manifest.json ! -path ./manifest.json)
+[ -z "$extra" ] || { echo "extra manifest.json in package (the Web Store rejects it): $extra" >&2; exit 1; }
+
 # Zip the files themselves (manifest.json at the root) — both Web Store and AMO
 # reject a zip whose contents are nested inside a wrapper folder.
 (cd "$STAGE" && zip -qr "../$NAME.zip" . -x '*.DS_Store')
@@ -129,21 +138,21 @@ echo "built dist/$NAME.zip$([ "$MINIFY" -eq 1 ] && echo '  (minified)' || echo '
 # Required whenever the uploaded add-on contains minified code: the readable
 # sources, the scripts that build them, and instructions to reproduce the upload.
 if [ "$MINIFY" -eq 1 ]; then
-    mkdir -p "$SRC_STAGE/vendor" "$SRC_STAGE/3d" "$SRC_STAGE/bridge" "$SRC_STAGE/tools"
-    cp $VERBATIM $BUILT_TOP BUILD.md pack.sh pack_ff.sh "$SRC_STAGE/"
-    cp $BUILT_3D "$SRC_STAGE/3d/"
-    cp $BUILT_BRIDGE "$SRC_STAGE/bridge/"
-    cp $BUILT_VENDOR vendor/README.md "$SRC_STAGE/vendor/"
+    mkdir -p "$SRC_STAGE/tools"
+    for f in $VERBATIM $BUILT package.json package-lock.json build.mjs BUILD.md pack.sh pack_ff.sh vendor/README.md; do
+        mkdir -p "$SRC_STAGE/$(dirname "$f")"
+        cp "$f" "$SRC_STAGE/$f"
+    done
     cp -R icons "$SRC_STAGE/icons"
     # Same directory copy as the package, so a reviewer running pack.sh from the
     # source archive reproduces byte-identical output. tools/ is included because
     # BUILD.md points at it to explain how the 3D models were optimized — it is
     # authoring-only and this script never calls it.
     cp -R "$ASSETS" "$SRC_STAGE/assets"
-    cp tools/optimize-model.sh tools/drop-node.js tools/gen_deck.py "$SRC_STAGE/tools/"
+    cp tools/optimize-model.sh tools/drop-node.js "$SRC_STAGE/tools/"
     find "$SRC_STAGE" -name '.DS_Store' -delete
 
-    for f in BUILD.md pack.sh vendor/three.iife.js vendor/README.md tools/optimize-model.sh tools/drop-node.js tools/gen_deck.py $BUILT_3D $BUILT_BRIDGE $REQUIRED_ASSETS; do
+    for f in BUILD.md pack.sh vendor/three.iife.js vendor/README.md tools/optimize-model.sh tools/drop-node.js $BUILT $REQUIRED_ASSETS; do
         [ -f "$SRC_STAGE/$f" ] || { echo "MISSING from source archive: $f" >&2; exit 1; }
     done
 

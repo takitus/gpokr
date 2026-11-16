@@ -2,13 +2,13 @@
 # The tablegames admins then point the registry entry at the new version.
 #
 # From the tablegames admins' template, adapted for this repo:
-#   - The ui2 extension lives in v3/ (its own manifest.json, package.json,
-#     package-lock.json), beside the classic add-on, whose deploy.yml reads the
-#     root manifest.json. Every step runs in v3/.
+#   - The repo holds only this extension. Its ui2 manifest is extension.json
+#     (the root manifest.json is the Chrome package's) and is uploaded as
+#     manifest.json. The build writes dist/ui2/.
 #   - The role is the one deploy.yml already uses; it may also write
 #     tools.gpokr.com/takitus-tools/.
 #   - v3 loads its stylesheet, the 3D renderers, three.js, sounds and card art
-#     relative to its entry (ctx.assets.url), so the whole of dist/ is uploaded,
+#     relative to its entry (ctx.assets.url), so the whole of dist/ui2/ is uploaded,
 #     not only index.js. The registry's sha256 covers index.js.
 
 name: Deploy the ui2 extension to tools.gpokr.com
@@ -26,21 +26,17 @@ env:
   DEPLOY_ROLE_ARN: arn:aws:iam::069812419770:role/gpokr-tools-github-deploy
   REGISTRY_URL: https://tools.gpokr.com/registry.json
 
-defaults:
-  run:
-    working-directory: v3
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read id and version from manifest.json
+      - name: Read id and version from extension.json
         id: manifest
         run: |
-          echo "id=$(python3 -c "import json; print(json.load(open('manifest.json'))['id'])")" >> "$GITHUB_OUTPUT"
-          echo "version=$(python3 -c "import json; print(json.load(open('manifest.json'))['version'])")" >> "$GITHUB_OUTPUT"
+          echo "id=$(python3 -c "import json; print(json.load(open('extension.json'))['id'])")" >> "$GITHUB_OUTPUT"
+          echo "version=$(python3 -c "import json; print(json.load(open('extension.json'))['version'])")" >> "$GITHUB_OUTPUT"
 
       - name: Skip if this version is already published
         id: live
@@ -51,12 +47,12 @@ jobs:
           LIVE="$(curl -fsS "$REGISTRY_URL" | python3 -c 'import json, os, sys; entries = [e for e in json.load(sys.stdin).get("extensions", []) if e.get("id") == os.environ["EXT_ID"]]; print(entries[0].get("version", "") if entries else "")' || true)"
           echo "Registry: ${LIVE:-none} | Repo: $EXT_VERSION"
           if [ "$LIVE" = "$EXT_VERSION" ]; then
-            echo "::notice::$EXT_ID v$LIVE is already in the registry. Bump the version in v3/manifest.json to deploy."
+            echo "::notice::$EXT_ID v$LIVE is already in the registry. Bump the version in extension.json to deploy."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           # The versioned files are immutable once browsers cache them, so a
           # version that waits for its registry entry is never uploaded twice.
           elif curl -fsSI "https://tools.gpokr.com/$EXT_ID/$EXT_VERSION/index.js" > /dev/null 2>&1; then
-            echo "::notice::$EXT_ID v$EXT_VERSION is already uploaded and waits for its registry entry. Bump the version in v3/manifest.json to deploy a change."
+            echo "::notice::$EXT_ID v$EXT_VERSION is already uploaded and waits for its registry entry. Bump the version in extension.json to deploy a change."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -65,7 +61,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: v3/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Build
         if: steps.live.outputs.skip != 'true'
@@ -76,10 +72,10 @@ jobs:
       - name: Sanity checks
         if: steps.live.outputs.skip != 'true'
         run: |
-          test -s dist/index.js || { echo "::error::dist/index.js missing or empty"; exit 1; }
-          node --check dist/index.js
-          for f in v3/style.css 3d/table3d.js 3d/chips3d.js 3d/coin3d.js 3d/props3d.js vendor/three.iife.js assets/table.png; do
-            test -s "dist/$f" || { echo "::error::dist/$f missing or empty"; exit 1; }
+          test -s dist/ui2/index.js || { echo "::error::dist/ui2/index.js missing or empty"; exit 1; }
+          node --check dist/ui2/index.js
+          for f in style.css 3d/table3d.js 3d/chips3d.js 3d/coin3d.js 3d/props3d.js vendor/three.iife.js assets/table.png; do
+            test -s "dist/ui2/$f" || { echo "::error::dist/ui2/$f missing or empty"; exit 1; }
           done
 
       - name: Authenticate to AWS (OIDC, no keys)
@@ -100,15 +96,15 @@ jobs:
           # cp, not sync: the deploy role can put objects but cannot list the bucket.
           # Everything but the entry first, so the entry never points at files
           # that are not there yet. Types are set where the CLI's guess is shaky.
-          aws s3 cp dist/ "$PREFIX/" --recursive --cache-control "$CACHE" \
+          aws s3 cp dist/ui2/ "$PREFIX/" --recursive --cache-control "$CACHE" \
             --exclude index.js --exclude '*.js' --exclude '*.css' --exclude '*.glb'
-          aws s3 cp dist/ "$PREFIX/" --recursive --cache-control "$CACHE" \
+          aws s3 cp dist/ui2/ "$PREFIX/" --recursive --cache-control "$CACHE" \
             --exclude '*' --include '*.js' --exclude index.js --content-type "text/javascript; charset=utf-8"
-          aws s3 cp dist/ "$PREFIX/" --recursive --cache-control "$CACHE" \
+          aws s3 cp dist/ui2/ "$PREFIX/" --recursive --cache-control "$CACHE" \
             --exclude '*' --include '*.css' --content-type "text/css; charset=utf-8"
-          aws s3 cp dist/ "$PREFIX/" --recursive --cache-control "$CACHE" \
+          aws s3 cp dist/ui2/ "$PREFIX/" --recursive --cache-control "$CACHE" \
             --exclude '*' --include '*.glb' --content-type "model/gltf-binary"
-          aws s3 cp manifest.json "$PREFIX/manifest.json" --content-type "application/json" --cache-control "$CACHE"
-          aws s3 cp dist/index.js "$PREFIX/index.js" --content-type "text/javascript; charset=utf-8" --cache-control "$CACHE"
-          SHA256="$(sha256sum dist/index.js | cut -d ' ' -f 1)"
+          aws s3 cp extension.json "$PREFIX/manifest.json" --content-type "application/json" --cache-control "$CACHE"
+          aws s3 cp dist/ui2/index.js "$PREFIX/index.js" --content-type "text/javascript; charset=utf-8" --cache-control "$CACHE"
+          SHA256="$(sha256sum dist/ui2/index.js | cut -d ' ' -f 1)"
           echo "::notice::Published $EXT_ID v$EXT_VERSION to https://tools.gpokr.com/$EXT_ID/$EXT_VERSION/index.js (sha256 $SHA256). Send both to the tablegames admins for the registry entry."

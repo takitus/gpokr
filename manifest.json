@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "GPokr Tools",
-	"version": "3.1.0",
+	"version": "3.2.0",
 	"description": "Hand summary, bets by street, custom bet buttons, quick chat, thrown props, celebrations and a 3D table for gpokr's new table.",
 	"permissions": [
 		"storage"
@@ -13,7 +13,7 @@
 		"128": "icons/icon128.png"
 	},
 	"action": {
-		"default_popup": "popup-v3.html",
+		"default_popup": "popup.html",
 		"default_title": "GPokr Tools",
 		"default_icon": {
 			"16": "icons/icon16.png",
@@ -28,7 +28,9 @@
 				"assets/*",
 				"3d/*",
 				"shim/*",
-				"v3/*",
+				"src/*",
+				"style.css",
+				"extension.json",
 				"odds.js",
 				"vendor/*"
 			],
@@ -45,7 +47,7 @@
 				"https://www.gpokr.com/*"
 			],
 			"js": [
-				"content-v3.js"
+				"content.js"
 			],
 			"run_at": "document_idle"
 		}

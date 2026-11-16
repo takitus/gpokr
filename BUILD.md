@@ -7,21 +7,18 @@ build tool from npm.
 
 ## What's minified, and with what
 
-| Packaged file           | Source in this archive  | Notes                                    |
-| ----------------------- | ----------------------- | ---------------------------------------- |
-| `content.js`            | `content.js`            | our code                                 |
-| `odds.js`               | `odds.js`               | our code                                 |
-| `3d/chips3d.js`         | `3d/chips3d.js`         | our code                                 |
-| `3d/table3d.js`         | `3d/table3d.js`         | our code                                 |
-| `3d/coin3d.js`          | `3d/coin3d.js`          | our code                                 |
-| `3d/props3d.js`         | `3d/props3d.js`         | our code                                 |
-| `bridge/ws-monitor.js`  | `bridge/ws-monitor.js`  | our code                                 |
-| `popup.js`              | `popup.js`              | our code                                 |
-| `overlay.css`           | `overlay.css`           | our code                                 |
-| `dark.css`              | `dark.css`              | our code                                 |
-| `vendor/three.iife.js`  | `vendor/three.iife.js`  | three.js r0.185.1, MIT — see below        |
+Every JS and CSS file below is minified on its own, and keeps its path:
 
-`manifest.json`, `popup.html`, `icons/*` and the whole `assets/` directory
+| Packaged files                       | Notes                                      |
+| ------------------------------------ | ------------------------------------------ |
+| `content.js`, `popup.js`             | our code                                   |
+| `shim/*.js`, `shim/shim.css`         | our code (ES modules)                      |
+| `src/**/*.js`, `style.css`           | our code (ES modules)                      |
+| `odds.js`                            | our code                                   |
+| `3d/*.js`                            | our code                                   |
+| `vendor/three.iife.js`               | three.js r0.185.1, MIT — see below         |
+
+`manifest.json`, `popup.html`, `extension.json`, `icons/*` and the whole `assets/` directory
 (images plus the 3D models under `assets/models/`) are copied into the package
 byte-for-byte and are not transformed at all.
 
@@ -36,13 +33,6 @@ the ring's rope loop, which we don't ship — before the optimizer merges meshes
 material and puts it out of reach. Both helpers are in this archive. Nothing under
 `assets/` needs a build tool to reproduce: the files in this archive *are* the
 files in the add-on.
-
-`deck-svg.js` contains four data tables (suit paths, rank glyphs, a pip layout
-and the card box) taken from the SVG deck gpokr's own new UI draws, so the
-classic table can use the same cards. `tools/gen_deck.py` is the script that
-extracted them and can extract them again; it is authoring-only and `pack.sh`
-never calls it. The twelve court-card artworks are not in the package at all —
-they are fetched from `web.gpokr.com` at runtime, only when the option is on.
 
 The only build tool is **esbuild 0.28.1**, used solely as a minifier (no bundling,
 no transpiling, no code generation). Every file is minified independently, so each
@@ -72,14 +62,10 @@ adds the `browser_specific_settings.gecko` block (the AMO add-on id and minimum
 Firefox version), which must not appear in the Chrome upload. It performs no other
 transformation.
 
-The exact minifier invocation `pack.sh` makes is:
-
-```sh
-npx --yes esbuild@0.28.1 \
-  content.js odds.js popup.js overlay.css dark.css \
-  3d/chips3d.js 3d/table3d.js 3d/coin3d.js 3d/props3d.js bridge/ws-monitor.js vendor/three.iife.js \
-  --minify --outdir=<staging dir> --outbase=.
-```
+`pack.sh` makes a single `npx --yes esbuild@0.28.1 <files> --minify
+--outdir=<staging dir> --outbase=.` call over the files above (the list is
+`BUILT` in `pack.sh`). There is no bundling, so imports between modules are
+left exactly as written.
 
 To inspect a build with readable sources instead, run `./pack.sh --no-minify`.
 

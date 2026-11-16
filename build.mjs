@@ -1,12 +1,13 @@
-// Builds the ui2 extension for tools.gpokr.com/<id>/<version>/ (npm run build).
+// Builds the ui2 extension for tools.gpokr.com/<id>/<version>/ (npm run build)
+// into dist/ui2/. (The Chrome package is pack.sh's, under dist/ too.)
 //
-// dist/index.js is the entry: ui2 fetches it, checks its sha256 and imports it
+// dist/ui2/index.js is the entry: ui2 fetches it, checks its sha256 and imports it
 // from a blob: URL, so it must be ONE file. Nothing it imports can be relative.
 // Everything else v3 loads goes through ctx.assets.url(path), which ui2
 // resolves against the entry's folder, so it is staged here under the same
 // paths it has in the repo (and that the Chrome shim serves from the repo root):
-//   v3/style.css, 3d/*.js, vendor/three.iife.js, assets/**
-// The deploy uploads all of dist/; only index.js is covered by the sha256.
+//   style.css, 3d/*.js, vendor/three.iife.js, assets/**
+// The deploy uploads all of dist/ui2/; only index.js is covered by the sha256.
 
 import { build } from "esbuild";
 import { cpSync, mkdirSync, rmSync, readdirSync } from "node:fs";
@@ -14,8 +15,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "..");
-const out = join(here, "dist");
+const root = here;
+const out = join(here, "dist", "ui2");
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -35,7 +36,7 @@ await build({
 const scripts = [
     ...readdirSync(join(root, "3d")).filter((f) => f.endsWith(".js")).map((f) => join(root, "3d", f)),
     join(root, "vendor/three.iife.js"),
-    join(here, "style.css"),
+    join(root, "style.css"),
 ];
 await build({
     entryPoints: scripts,

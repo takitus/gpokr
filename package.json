@@ -1,0 +1,13 @@
+{
+  "name": "takitus-tools",
+  "private": true,
+  "description": "GPokr Tools for gpokr's ui2 table: the ui2 extension build (dist/ui2/) and the Chrome package (pack.sh)",
+  "scripts": {
+    "build": "node build.mjs",
+    "pack": "./pack.sh",
+    "test": "node odds.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  }
+}

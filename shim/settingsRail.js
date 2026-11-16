@@ -5,7 +5,7 @@
  *
  * Shim only. Under ui2's own extension host the same switches are in
  * Settings > Extensions, drawn from the same manifest. A flip here is saved by
- * the extension (content-v3.js), so the popup and every open tab follow it. */
+ * the extension (content.js), so the popup and every open tab follow it. */
 
 const LOG = (...a) => console.log("[gpokr-tools shim]", ...a);
 
@@ -130,7 +130,7 @@ export function startSettingsRail(manifest, settings, onSet) {
     LOG("settings button in the rail");
 
     // Each feature's editors ("edit", "creator", ...) as buttons on its row,
-    // from the list the extension keeps (v3/src/lib/editors.js).
+    // from the list the extension keeps (src/lib/editors.js).
     let registry = null;
     let offRegistry = null;
     const drawEditors = () => {

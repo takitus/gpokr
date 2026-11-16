@@ -17,12 +17,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-GECKO_ID="gpokr-tools@orases.com"   # AMO add-on id (also chrome.runtime.id in FF)
-# 128 is the first Firefox with content_scripts "world": "MAIN" (MV3 + array
-# web_accessible_resources have been fine since 109). The WebSocket tap has to
-# run in the page's own realm at document_start — see bridge/ws-monitor.js — and
-# without that key it would install and silently never receive an interaction,
-# so the floor moves rather than shipping a feature that quietly does nothing.
+GECKO_ID="gpokr-tools@takitus.net"   # AMO add-on id (also chrome.runtime.id in FF)
+# Kept from the classic add-on, whose page-world WebSocket tap needed 128's
+# content_scripts "world": "MAIN". v3 has no such script (it injects a module
+# from content.js instead), so this floor could likely drop; it has not been
+# tested lower, nor has v3 been tested in Firefox at all yet.
 GECKO_MIN="128.0"
 
 ./pack.sh >/dev/null   # build the shared runtime staging (quietly)

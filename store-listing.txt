@@ -1,51 +1,40 @@
-GPokr Tools adds the quality-of-life features gpokr.com always needed — built by a player, for players.
+GPokr Tools adds the quality-of-life features gpokr.com's table always needed — built by a player, for players. Version 3 is rebuilt for gpokr's new table.
 
-🌙 DARK MODE
-A complete hand-tuned dark theme for the entire site: the table (with custom dark felt artwork), lobby, leaderboard, forum, profiles, and dialogs. One checkbox, instant, no page reload.
+🃏 HAND SUMMARY
+Every finished hand drops a tidy recap into the game log: who won, how much, and with what — plus the board and every shown hand at a glance. Expand it for a per-player breakdown: each player's cards, who had the button, and what everyone put in on each street.
 
-😀 EMOTES & HAND SHARING
-Send emoji reactions that pop over your avatar — any emoji, whether you pick it or type it — and optionally reveal your hole cards to other extension users after a hand ends: once, always, or never. Your choice. Shared hands are tamper-checked, so a copied reveal can't be passed off as someone else's.
+💰 BETS BY STREET
+What each player put in on each street, right under their seat — this hand, or the last three.
 
-🪙 TABLE INTERACTIONS
-Send something across the table. Hover the button on any player's avatar and pick: a 3D chip that arcs over and bounces off them, or a beer that slides across the felt and sits on the rail beside them. Everyone at the table running the extension sees it happen at the same moment — and it is purely cosmetic, so it never touches the game.
+📊 PLAYER STATS, NICKNAMES & NOTES
+Every hand you watch feeds per-player statistics — how loose they play (VPIP), how often they raise (PFR), showdowns won. A small badge beside each avatar shows the numbers, and a Tools panel lists everyone you've seen this session. Hover a seat to give a player a nickname or a private note ("only raises with the nuts").
 
-💬 QUICK-CHAT BUTTONS & CLICKABLE LINKS
-One-tap buttons under the chat box for the things you say every hand — gg, nh, ty, wp. Two smart tokens fill themselves in on click: [playername] becomes the last player to finish the tournament, and [lastwinner] becomes the winner of the last hand — so "gg [playername]" posts "gg Behr Necessities". Rename, reorder, add, or remove your own in a quick editor. And any link someone posts in chat becomes clickable — no more copy-pasting URLs.
+🎯 CUSTOM BET BUTTONS
+One-click bet amounts beside the bet box: any multiplier of the blind or the pot, plus all-in. Add, rename and reorder your own.
 
-🃏 END-OF-HAND SUMMARY
-Every finished hand drops a tidy recap into the game log: who won, how much, and with what — plus your hole cards, the board, and the winner's cards at a glance. Expand it for a full per-player breakdown: each player's cards, who had the button, and how much everyone put in on each street (with a flag showing where they folded).
+💬 QUICK-CHAT BUTTONS
+One-tap lines for the things you say every hand — gg, nh, ty. Two smart tokens fill themselves in: [playername] becomes the last player out, and [lastwinner] the winner of the last hand.
 
-📊 LIVE ODDS HUD
-See your hand the way the math sees it, updated as the action unfolds:
-• Win equity simulated against the live opponents at your table
-• Your made hand, named ("two pair, aces and fours")
-• Draw outs and the odds of hitting by the river
-• Pot odds with a clear CALL / MARGINAL / FOLD read when facing a bet
-Equity even adapts to each opponent's real playing style once enough hands are observed.
+🤝 SHARE A HAND
+Show your hole cards to the table after a hand — "share last hand", or a one-hand share box in the chat bar. Hands others share pop up over their seat.
 
-👤 OPPONENT STATS & NOTES
-Every hand at your table feeds per-player statistics — how loose they play (VPIP), how often they raise (PFR), postflop aggression, showdowns won. A small badge above each avatar shows the numbers; hover for the plain-English breakdown; click to save a private note ("only raises with the nuts"). Each seat can also show how much that player has bet or raised over their last few hands, right on their panel.
+🪙 THROWN PROPS & CELEBRATIONS
+Throw a chip, a beer, a flower and more at another player, or start confetti, a slow clap or a rail slide between hands. Everyone at the table running the tools sees it — purely cosmetic, it never touches the game.
 
-👀 WHO'S AT THE TABLE
-A live roster of everyone at your table, players and railbirds alike, split into who's playing and who's watching. Watcher totals are verified against GPokr's own table data, and anyone it can't name yet is shown honestly as "unknown (N)". Click any name to open their profile, or tap the star to follow them — the same follow list GPokr uses, right from the roster.
-
-🎯 BET-SIZING BUTTONS
-One-click bet amounts that float right at the bet box: all-in, blind multiples, and pot fractions. Fully customizable — define your own buttons (any multiplier × blind or pot, plus all-in), drag to reorder, place them above or below the field, and turn the whole set on or off.
-
-📈 SESSION TRACKER
-Your stack is recorded after every hand. Open the popup for your session profit/loss and a sparkline of your run.
+🎨 CARDS & TABLE
+A four-colour deck (blue diamonds, green clubs), a choice of card backs, darker folded seats, and an optional 3D felt, rail and chips under the table.
 
 ⌨️ KEYBOARD SHORTCUTS (optional, off by default)
-F to fold, C to check/call, number keys to fill your bet-size buttons, and the arrow keys to nudge your bet up or down by a blind. Never fires while you're typing in chat.
+F to fold, C to check/call, Shift+1–9 for your bet buttons, and ↑/↓ (or the mouse wheel over Raise) to move your bet by a big blind. Never fires while you're typing in chat.
+
+Every feature has its own switch, in the extension's popup or in the settings button the tools add to the table's side rail.
 
 ———
 
 PRIVACY
-Your settings, statistics, notes, and session history stay on your computer in local browser storage — never collected, transmitted, or shared. There are no third-party servers, no analytics, and no accounts. The only network requests the extension makes are to GPokr's own site, for features you trigger: reading the public table and watcher list, reading your follow list, and following a player when you tap their star. The extension requires only the "storage" permission and runs only on gpokr.com.
+Your settings, statistics, nicknames and notes stay in your own browser's storage — never collected, transmitted or shared. There are no third-party servers, no analytics and no accounts. The extension sends nothing anywhere except through gpokr's own table, and only when you act: a chat line you tap, a prop you throw, a hand you share. It requires only the "storage" permission and runs only on gpokr.com.
 
 FAIR PLAY
-GPokr Tools displays information derived from what is already visible on your screen (the game log and table). It never acts for you — no auto-fold, no auto-bet, no automated play of any kind.
+GPokr Tools shows information already visible at your table. It never acts for you — no auto-fold, no auto-bet, no automated play of any kind. Bet buttons and shortcuts only fill in or press what you could press yourself.
 
 This is an unofficial fan project and is not affiliated with or endorsed by GPokr.
-
-Found a bug or have a feature idea? Post in the GPokr forum thread — the extension is actively updated based on player feedback.

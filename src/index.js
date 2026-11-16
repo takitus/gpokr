@@ -30,7 +30,7 @@ function addStyles(ctx) {
     const link = document.createElement("link");
     link.id = id;
     link.rel = "stylesheet";
-    link.href = ctx.assets.url("v3/style.css");
+    link.href = ctx.assets.url("style.css");
     document.head.appendChild(link);
     return () => link.remove();
 }
