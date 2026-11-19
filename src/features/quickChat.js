@@ -2,7 +2,7 @@
  * time: [playername], the last player at this table to bust (stand up with no
  * chips, or finish the tournament), and [lastwinner], who took the main pot of
  * the last hand. Neither ever names me. A token nobody fills drops out, so
- * "gg [playername]" with nobody busted sends "gg"; the button's tooltip says
+ * "gg [playername]" with nobody busted sends "gg"; hovering a button shows
  * what would go out right now. */
 
 import { slot } from "../slot.js";
@@ -86,6 +86,41 @@ export function startQuickChat(ctx, tracker, prefs, editors, people) {
     const buttons = () => sanitizeChatButtons(prefs.get("chatButtons"));
     const views = new Set();
 
+    /* What a button would send, in our own tip rather than a title: the
+     * browser holds a title back for about a second and freezes its text at
+     * mouseenter. This one shows at once and is rewritten while it is up, so
+     * a bust or a pot landing mid-hover changes it in place. */
+    let tip = null, tipOn = null, tipTimer = 0;
+    const paintTip = () => {
+        if (!tip || !tipOn) return;
+        const text = tipFor(tipOn.b, names, call);
+        if (!text) { tip.hidden = true; return; }
+        tip.hidden = false;
+        if (tip.textContent !== text) tip.textContent = text;
+        const r = tipOn.btn.getBoundingClientRect();
+        tip.style.left = Math.max(4, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 4)) + "px";
+        tip.style.top = Math.max(4, r.top - tip.offsetHeight - 6) + "px";
+    };
+    const showTip = (btn, b) => {
+        if (!tip) {
+            tip = document.createElement("div");
+            tip.className = "gpt-root gpt-chat-tip";
+            tip.setAttribute("role", "tooltip");
+            document.body.append(tip);
+        }
+        tipOn = { btn, b };
+        paintTip();
+        clearInterval(tipTimer);
+        tipTimer = setInterval(() => {
+            if (!tipOn || !tipOn.btn.isConnected) hideTip(); else paintTip();
+        }, 200);
+    };
+    const hideTip = () => {
+        clearInterval(tipTimer);
+        tipOn = null;
+        if (tip) tip.hidden = true;
+    };
+
     const draw = (el, props) => {
         el.textContent = "";
         for (const b of buttons()) {
@@ -93,7 +128,8 @@ export function startQuickChat(ctx, tracker, prefs, editors, people) {
             btn.type = "button";
             btn.className = "gpt-chat-btn";
             btn.textContent = b.name || b.text;
-            btn.addEventListener("mouseenter", () => { btn.title = tipFor(b, names, call); });
+            btn.addEventListener("mouseenter", () => showTip(btn, b));
+            btn.addEventListener("mouseleave", hideTip);
             btn.addEventListener("click", () => {
                 const msg = fillTokens(b.text, names, call);
                 if (msg) props.send(msg);
@@ -155,5 +191,5 @@ export function startQuickChat(ctx, tracker, prefs, editors, people) {
         };
     })));
 
-    return () => { offs.forEach((o) => o && o()); views.clear(); };
+    return () => { offs.forEach((o) => o && o()); views.clear(); hideTip(); if (tip) tip.remove(); tip = null; };
 }

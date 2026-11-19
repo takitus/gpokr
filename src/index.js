@@ -19,6 +19,7 @@ import { startPlayerNotes } from "./features/playerNotes.js";
 import { createPeople } from "./lib/people.js";
 import { createToolsDoc } from "./lib/toolsDoc.js";
 import { startPlayerStats } from "./features/playerStats.js";
+import { startToolsUsers } from "./features/toolsUsers.js";
 import { openTable3dEditor, openLookEditor } from "./editors.js";
 import { createPrefs } from "./lib/prefs.js";
 import { createLook } from "./lib/look.js";
@@ -80,6 +81,9 @@ export default {
         const people = createPeople(ctx, store, prefs);
         // 3.0.0's stats: counted always, shown per its showStats setting.
         offs.push(startPlayerStats(ctx, store, prefs, editors));
+        // Who else runs the tools. Always on the wire, so others can find us;
+        // its switch (toolsUsers) only hides the smileys.
+        offs.push(startToolsUsers(ctx));
 
         offs.push(toggled(ctx, "handSummary", (c) => startHandSummary(c, tracker)));
         offs.push(toggled(ctx, "betReadout", (c) => startBetReadout(c, tracker, prefs, editors)));

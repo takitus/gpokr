@@ -26,6 +26,7 @@ import { slot } from "../slot.js";
 import { ensureCoin, ensureCatalog, ensureProps, classicFrame } from "../lib/legacy3d.js";
 import { playSite, playAsset, warm } from "../lib/sounds.js";
 import { openPanel, button } from "../lib/panel.js";
+import * as wire from "../lib/wire.js";
 
 export const INTERACT_TYPE = "gpe.throw";
 const INTERACT_V = 1;
@@ -143,6 +144,13 @@ export function startInteractions(ctx, tracker, editors) {
         return r && r.width > 0 ? r : null;
     };
     const tableFrame = () => classicFrame(liveRect(overlay));
+    // The left column of seats, measured on a 9-seat ring: their avatars'
+    // centres sit just outside the table shape (-5% of its width), the
+    // bottom row's leftmost at +13%, so the cut goes at +5%.
+    const onLeftSide = (r) => {
+        const t = liveRect(overlay);
+        return !!t && (r.left + r.right) / 2 < t.left + t.width * 0.05;
+    };
 
     /* ----- what can be thrown ----- */
     const ITEMS = {
@@ -287,13 +295,14 @@ export function startInteractions(ctx, tracker, editors) {
     }));
 
     /* ----- sending ----- */
-    let lastSendAt = 0;
+    // The server's per-user window is shared with every other send on the
+    // channel (lib/wire.js), so it is read from there, not kept here.
     const lastByItem = Object.create(null);
     const cooldownLeft = (key) => {
         const item = ITEMS[key];
         if (!item) return 0;
         const now = Date.now();
-        return Math.max(0, COOLDOWN_MS - (now - lastSendAt), (item.cooldownMs || 0) - (now - (lastByItem[key] || 0)));
+        return Math.max(0, wire.waitLeft(COOLDOWN_MS), (item.cooldownMs || 0) - (now - (lastByItem[key] || 0)));
     };
     // Nothing renders here: the throw appears when the event comes back, so a
     // send the server drops honestly shows as nothing happening.
@@ -302,8 +311,8 @@ export function startInteractions(ctx, tracker, editors) {
         if (!p || !p.user || cooldownLeft(key) > 0) return;
         const payload = buildPayload([[key]]);
         if (!payload) return;
-        lastSendAt = lastByItem[key] = Date.now();
-        ctx.actions.interact(INTERACT_TYPE, payload, p.user.id);
+        lastByItem[key] = Date.now();
+        wire.send(ctx, INTERACT_TYPE, payload, p.user.id);
     };
 
     /* ----- menus ----- */
@@ -423,9 +432,11 @@ export function startInteractions(ctx, tracker, editors) {
                     seatButtons.set(seat, b);
                 }
                 b.title = "throw something at " + p.user.name;
-                // Top-right corner of the avatar, half on and half off.
+                // Top-right corner of the avatar, half on and half off. ui2
+                // puts the turn timer there for the seats down the table's
+                // left side, so those take the bottom-right corner instead.
                 b.style.left = r.right - 5 + "px";
-                b.style.top = r.top + 7 + "px";
+                b.style.top = (onLeftSide(r) ? r.bottom - 7 : r.top + 7) + "px";
             });
         }
         for (const [seat, b] of seatButtons) {
@@ -671,7 +682,7 @@ export function startInteractions(ctx, tracker, editors) {
                         const seat = parseInt(target.value, 10);
                         const p = players()[seat];
                         if (!p || !p.user) { status("pick a target"); return; }
-                        const left = Math.max(0, COOLDOWN_MS - (Date.now() - lastSendAt));
+                        const left = wire.waitLeft(COOLDOWN_MS);
                         if (left) { status(`wait ${Math.ceil(left / 1000)}s`); return; }
                         const steps = [];
                         c.rows.forEach((r, i) => {
@@ -680,8 +691,7 @@ export function startInteractions(ctx, tracker, editors) {
                         });
                         const payload = buildPayload(steps);
                         if (!payload) { status("nothing to send"); return; }
-                        lastSendAt = Date.now();
-                        ctx.actions.interact(INTERACT_TYPE, payload, p.user.id);
+                        wire.send(ctx, INTERACT_TYPE, payload, p.user.id);
                         status(`sent ${c.rows.length} to ${p.user.name}`);
                     }, "gpt-chip-btn is-on"));
                 body.append(targetRow, list, addRow, foot);

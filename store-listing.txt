@@ -21,6 +21,9 @@ Show your hole cards to the table after a hand — "share last hand", or a one-h
 🪙 THROWN PROPS & CELEBRATIONS
 Throw a chip, a beer, a flower and more at another player, or start confetti, a slow clap or a rail slide between hands. Everyone at the table running the tools sees it — purely cosmetic, it never touches the game.
 
+🙂 SEE WHO ELSE USES THE TOOLS
+A small smiley on the avatar of every player at your table who also runs GPokr Tools.
+
 🎨 CARDS & TABLE
 A four-colour deck (blue diamonds, green clubs), a choice of card backs, darker folded seats, and an optional 3D felt, rail and chips under the table.
 
@@ -32,7 +35,7 @@ Every feature has its own switch, in the extension's popup or in the settings bu
 ———
 
 PRIVACY
-Your settings, statistics, nicknames and notes stay in your own browser's storage — never collected, transmitted or shared. There are no third-party servers, no analytics and no accounts. The extension sends nothing anywhere except through gpokr's own table, and only when you act: a chat line you tap, a prop you throw, a hand you share. It requires only the "storage" permission and runs only on gpokr.com.
+Your settings, statistics, nicknames and notes stay in your own browser's storage — never collected, transmitted or shared. There are no third-party servers, no analytics and no accounts. The extension sends nothing anywhere except through gpokr's own table: what you choose to send (a chat line you tap, a prop you throw, a hand you share), and a small "I use GPokr Tools" note to the other players at your table when you sit down, so their tools can show the smiley. It requires only the "storage" permission and runs only on gpokr.com.
 
 FAIR PLAY
 GPokr Tools shows information already visible at your table. It never acts for you — no auto-fold, no auto-bet, no automated play of any kind. Bet buttons and shortcuts only fill in or press what you could press yourself.

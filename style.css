@@ -172,6 +172,20 @@ body.dark-mode .gpt-root {
 }
 .gpt-chat-btn:hover { background: rgba(127, 127, 127, .18); }
 .gpt-chat-edit { color: var(--gpt-dim); padding: 3px 7px; }
+/* What a button would send (quickChat.js), shown the moment it is hovered. */
+.gpt-chat-tip {
+    position: fixed; z-index: 99999;
+    max-width: 320px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(20, 24, 30, .94);
+    color: #f2f4f7;
+    font: 12px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+    pointer-events: none;
+    white-space: normal;
+}
+.gpt-chat-tip[hidden] { display: none; }
 
 /* ---------- list editor modal ---------- */
 .gpt-modal-backdrop {
@@ -645,6 +659,9 @@ body.dark-mode .gpt-note-editor { background: #232c3a; color: #d2d8e2; border-co
 body.dark-mode .gpt-note-editor input, body.dark-mode .gpt-note-editor textarea { background: #1b222d; color: #d2d8e2; border-color: #44516a; }
 body.dark-mode .gpt-note-row .gpt-chip-btn { background: #2a3342; color: #d2d8e2; border-color: #45526b; }
 body.dark-mode .gpt-note-row .gpt-chip-btn:hover { background: #344056; }
+/* Hung off the seat container (playerNotes.js): flush above it, or below. */
+.gpt-nick-tab.in-seat { bottom: 100%; z-index: 4; }   /* over the stats badge (3) while hovered */
+.gpt-nick-tab.in-seat.is-below { top: 100%; bottom: auto; }
 .gpt-nick-tab.is-below {
     bottom: auto;
     border-bottom: 1px solid rgba(0, 0, 0, .18);
@@ -745,3 +762,13 @@ html.gpt-seats body.dark-mode .iogc-Controls { box-shadow: none !important; }
 .gpt-stat-badge.is-out { position: absolute; z-index: 3; }
 .gpt-stat-badge.is-out.is-above { border-radius: 6px 6px 0 0; box-shadow: 0 -1px 3px rgba(0, 0, 0, .12); }
 .gpt-stat-badge.is-out.is-below { border-radius: 0 0 6px 6px; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+
+/* ---------- tools users (features/toolsUsers.js) ----------
+ * A smiley on the bottom-left of the avatar of a player who runs GPokr Tools. */
+.gpt-tools-smiley {
+    position: absolute; left: 3px; bottom: 3px; z-index: 2;
+    width: 16px; height: 16px;
+    pointer-events: none;
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45));
+}
+.gpt-tools-smiley svg { display: block; width: 100%; height: 100%; }

@@ -1,7 +1,7 @@
 {
     "id": "takitus-tools",
     "name": "GPokr Tools",
-    "version": "3.2.0",
+    "version": "3.3.0",
     "author": "takitus",
     "description": "Player stats (VPIP/PFR/showdowns), notes and nicknames, hand summary, bet readout by street, custom bet buttons, quick chat, thrown props and celebrations, and a 3D table.",
     "docs": "https://github.com/takitus/gpokr",
@@ -96,6 +96,13 @@
             "type": "switch",
             "label": "Share hand",
             "hint": "\"share last hand\" and a one-hand \"share hand\" box in the chat bar; shared hands from others show over their seat",
+            "default": true
+        },
+        {
+            "key": "toolsUsers",
+            "type": "switch",
+            "label": "Tools users",
+            "hint": "A smiley on the avatar of each player who runs GPokr Tools (seen in the last 2 days)",
             "default": true
         },
         {

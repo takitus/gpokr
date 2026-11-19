@@ -132,9 +132,20 @@ export function startPlayerNotes(ctx, people) {
         edit.className = "gpt-nick-edit";
         edit.textContent = "✎";
         tab.append(nick, note, edit);
-        el.append(tab);
+        const seat = el.closest(".iogc-PlayerPanel-portrait-container");
+        // On side-by-side seats (avatar left, card right) the slot's column is
+        // overflow: hidden, which clipped a tab drawn above or below it away
+        // entirely, so there it hangs off the whole seat instead. Stacked
+        // seats keep it on the column: their seat box starts higher, under
+        // the stats badge.
+        const hseat = seat && seat.matches(".iogc-PlayerPanel-portraitH-container") ? seat : null;
+        if (hseat) {
+            if (getComputedStyle(hseat).position === "static") hseat.style.position = "relative";
+            tab.classList.add("in-seat");
+            hseat.append(tab);
+        } else el.append(tab);
         const v = { tab, nick, note, edit, name: null, id: null, row: null,
-            col: el.closest(".iogc-PlayerPanel-portrait-container") || el.parentElement };
+            col: seat || el.parentElement };
         const take = (p) => {
             const u = p && !p.isMe && p.user ? p.user : null;
             v.name = u ? u.name : null;
@@ -143,21 +154,20 @@ export function startPlayerNotes(ctx, people) {
         };
         // Above the card when there is room. The top row of seats sits on the
         // table area's top edge, which clips, so there it opens under the seat.
-        const seat = el.closest(".iogc-PlayerPanel-portrait-container");
         const place = () => {
             const clip = el.closest(".iogc-TableLayout");
-            const col = el.parentElement;
-            if (!clip || !col) return;
-            const room = col.getBoundingClientRect().top - clip.getBoundingClientRect().top;
+            const box = hseat || el.parentElement;
+            if (!clip || !box) return;
+            const room = box.getBoundingClientRect().top - clip.getBoundingClientRect().top;
             const below = room < tab.offsetHeight + 2;
             tab.classList.toggle("is-below", below);
-            tab.style.top = below ? col.offsetHeight + "px" : "";
+            if (!hseat) tab.style.top = below ? box.offsetHeight + "px" : "";
         };
         if (seat) seat.addEventListener("pointerenter", place);
         edit.addEventListener("click", (e) => { e.stopPropagation(); if (v.name) openEditor(people, { name: v.name, id: v.id }, tab); });
         take(props);
         views.add(v);
-        return { update: take, destroy() { views.delete(v); if (v.row) untag(v.row); if (seat) seat.removeEventListener("pointerenter", place); } };
+        return { update: take, destroy() { views.delete(v); tab.remove(); if (v.row) untag(v.row); if (seat) seat.removeEventListener("pointerenter", place); } };
     }));
 
     // ui2's own host: the hover card, in its seat.hover slot, as 3.0.0 drew it.

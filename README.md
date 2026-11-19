@@ -67,5 +67,6 @@ Bump `version` in both `extension.json` and `manifest.json`.
   Under ui2, the stats, notes and nicknames record is the account document that
   ui2's bundled 3.0.0 shares (`src/lib/toolsDoc.js`).
 - The shim copies the classic add-on's buttons, nicknames and notes in once.
+- Tools users seen in the last 2 days: `ext.takitus-tools.toolsUsers` (user id → last seen).
 
-Nothing is sent anywhere except through gpokr's own client, when you act.
+Nothing is sent anywhere except through gpokr's own client: what you act on, and the presence notes (`gpt.who` / `gpt.hi` / `gpt.roster`) that let tools users at a table find each other (`src/features/toolsUsers.js`).
