@@ -17,7 +17,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-GECKO_ID="gpokr-tools@takitus.net"   # AMO add-on id (also chrome.runtime.id in FF)
+GECKO_ID="gpokr-tools@orases.com"   # AMO add-on id (also chrome.runtime.id in FF)
 # Kept from the classic add-on, whose page-world WebSocket tap needed 128's
 # content_scripts "world": "MAIN". v3 has no such script (it injects a module
 # from content.js instead), so this floor could likely drop; it has not been
