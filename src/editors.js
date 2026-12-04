@@ -5,7 +5,7 @@
  * table's team decides them. */
 
 import { openPanel, sliderRow, colorRow, choiceRow, checkRow, section, hint, button } from "./lib/panel.js";
-import { LOOK_DEFAULTS, BACKDROPS, SEAT_STYLES, SEAT_LABELS } from "./lib/look.js";
+import { LOOK_DEFAULTS, BACKDROPS, SEAT_STYLES, SEAT_LABELS, RIM_PRESETS } from "./lib/look.js";
 
 const pct = (n) => Math.round(n * 100) + "%";
 const px = (n) => n.toFixed(1) + "px";
@@ -37,7 +37,12 @@ export function openTable3dEditor(ctx, look) {
                 lookSlider(look, "feltZoom", "felt zoom", zoom, reg),
                 lookSlider(look, "feltDepth", "felt depth", depth, reg),
                 color("leatherColor", "leather colour"),
-                color("rimColor", "rim colour", { auto: true, autoHint: "a darker shade of the felt", fallback: "#213f40" }),
+                color("rimColor", "rim colour", { fallback: "#213f40" }),
+                choiceRow("rim preset", RIM_PRESETS, {
+                    get: () => look.get().rimColor,
+                    // ...and the swatch above follows it
+                    set: (v) => { look.save({ rimColor: v }); body.closest(".gpt-panel")._refresh(); },
+                }, reg),
                 lookSlider(look, "leatherZoom", "leather zoom", zoom, reg),
                 lookSlider(look, "leatherDepth", "leather depth", depth, reg),
                 lookSlider(look, "logoOpacity", "logo opacity", { min: 0, max: 1, step: 0.05, fmt: pct }, reg),

@@ -10,7 +10,7 @@
 export const LOOK_DEFAULTS = {
     feltColor: "#2f6360", feltZoom: 0.5, feltDepth: 0,
     leatherColor: "#1d1a16", leatherZoom: 10, leatherDepth: 0.1,
-    rimColor: "",         // "" = a darker shade of the felt, as before
+    rimColor: "#671414",  // the band between felt and rail; "" = the original dark teal
     logoOpacity: 0.2,
     bgColor: "",          // "" = ui2's own table-area colour
     backdrop: "cabin",    // "" = no floor; grain, glow, carpet, clover, deco, wood, cabin
@@ -29,6 +29,8 @@ export const LOOK_DEFAULTS = {
     levels: { key: 1, fill: 1, ambient: 1, lamp: 1 },
 };
 export const BACKDROPS = ["grain", "glow", "carpet", "clover", "deco", "wood", "cabin"];
+// Rim colour presets: [value, label]. "" is the original, a darker shade of the felt.
+export const RIM_PRESETS = [["#671414", "red"], ["", "original"]];
 export const SEAT_STYLES = ["stool", "chair", "lodge"];
 export const SEAT_LABELS = { stool: "stools", chair: "folding chairs", lodge: "lodge chairs" };
 // The table area behind ui2's felt; "auto" background is this.
