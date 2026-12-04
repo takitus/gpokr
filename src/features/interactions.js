@@ -341,7 +341,7 @@ export function startInteractions(ctx, tracker, editors) {
 
     /* ----- menus ----- */
     const menus = [];
-    function makeMenu(keys, onPick) {
+    function makeMenu(keys, onPick, closeOnPick) {
         const panel = document.createElement("div");
         panel.className = "gpt-root gpt-interact-panel";
         let closeTimer = 0;
@@ -357,8 +357,15 @@ export function startInteractions(ctx, tracker, editors) {
                     b.className = "gpt-interact-item";
                     b.dataset.item = key;
                     b.textContent = item.glyph + " " + item.label;
-                    // Clicking does not close: five clicks are five throws.
-                    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); onPick(key, menu.target); menu.sync(); });
+                    // closeOnPick: the menu goes as soon as an item is picked.
+                    // Otherwise it stays: five clicks are five celebrations.
+                    b.addEventListener("click", (e) => {
+                        e.preventDefault(); e.stopPropagation();
+                        const target = menu.target;
+                        if (closeOnPick) menu.close();
+                        onPick(key, target);
+                        if (!closeOnPick) menu.sync();
+                    });
                     panel.append(b);
                 }
             },
@@ -396,7 +403,7 @@ export function startInteractions(ctx, tracker, editors) {
         menus.push(menu);
         return menu;
     }
-    const throwMenu = makeMenu(() => THROW_ORDER, (key, seat) => { if (seat != null) send(seat, key); });
+    const throwMenu = makeMenu(() => THROW_ORDER, (key, seat) => { if (seat != null) send(seat, key); }, true);
     const personalMenu = makeMenu(() => PERSONAL_ORDER, (key) => {
         if (!celebOn() || !amSeated() || !celebrationsAllowed()) return;
         send(state().mySeat, key);

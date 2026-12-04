@@ -167,3 +167,99 @@ export function openLookEditor(ctx, look) {
         },
     });
 }
+
+/* Presets of the whole look: pick one to put it on the table, save the look
+ * as it is now under a name, and rename, overwrite or delete the saved ones.
+ * The built-in templates (christmas) can only be picked. */
+export function openPresetsEditor(ctx, presets, openTable) {
+    return openPanel(ctx, {
+        id: "presets", title: "table presets", width: 330,
+        build(body) {
+            const list = document.createElement("div");
+            list.className = "gpt-presets";
+            let renaming = null, deleting = null;
+            const mk = (tag, cls, text) => {
+                const e = document.createElement(tag);
+                if (cls) e.className = cls;
+                if (text != null) e.textContent = text;
+                return e;
+            };
+            const iconBtn = (text, title, onClick) => {
+                const b = mk("button", "gpt-preset-icon", text);
+                b.type = "button";
+                b.title = title;
+                b.addEventListener("click", onClick);
+                return b;
+            };
+            const render = () => {
+                if (list.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+                list.textContent = "";
+                const on = presets.activeId();
+                for (const p of presets.list()) {
+                    const row = mk("div", "gpt-preset-row");
+                    if (renaming === p.id) {
+                        const inp = mk("input", "gpt-preset-input");
+                        inp.value = p.name;
+                        inp.maxLength = 40;
+                        const done = (keep) => {
+                            if (keep) presets.rename(p.id, inp.value);
+                            renaming = null;
+                            inp.blur();
+                            render();
+                        };
+                        inp.addEventListener("keydown", (e) => {
+                            e.stopPropagation();
+                            if (e.key === "Enter") done(true);
+                            if (e.key === "Escape") done(false);
+                        });
+                        inp.addEventListener("blur", () => { if (renaming === p.id) done(true); });
+                        row.append(inp);
+                        list.append(row);
+                        requestAnimationFrame(() => { inp.focus(); inp.select(); });
+                        continue;
+                    }
+                    const name = mk("button", "gpt-preset-name" + (p.id === on ? " is-on" : ""), p.name);
+                    name.type = "button";
+                    name.title = p.id === on ? "on the table now" : "put this look on the table";
+                    name.addEventListener("click", () => { presets.apply(p.id); body.closest(".gpt-panel")._refresh(); render(); });
+                    row.append(name);
+                    if (!p.builtin) {
+                        if (deleting === p.id) {
+                            const yes = mk("button", "gpt-chip-btn gpt-preset-del", "delete");
+                            yes.type = "button";
+                            yes.addEventListener("click", () => { presets.remove(p.id); deleting = null; render(); });
+                            const no = mk("button", "gpt-chip-btn", "keep");
+                            no.type = "button";
+                            no.addEventListener("click", () => { deleting = null; render(); });
+                            row.append(yes, no);
+                        } else {
+                            row.append(
+                                iconBtn("⤓", "save the look on the table now into this preset", () => { presets.update(p.id); render(); }),
+                                iconBtn("✎", "rename", () => { renaming = p.id; deleting = null; render(); }),
+                                iconBtn("✕", "delete", () => { deleting = p.id; renaming = null; render(); }),
+                            );
+                        }
+                    }
+                    list.append(row);
+                }
+                if (!on) list.append(hint("The look on the table now isn't saved as a preset."));
+            };
+
+            const saveRow = mk("div", "gpt-row");
+            const inp = mk("input", "gpt-preset-input");
+            inp.placeholder = "name for the current look";
+            inp.maxLength = 40;
+            const save = () => { presets.saveCurrent(inp.value); inp.value = ""; inp.blur(); render(); };
+            inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") save(); });
+            saveRow.append(inp, button("save", save));
+
+            body.append(list, saveRow,
+                hint("A preset keeps the whole look: felt, rail, floor and seats, and the cards, chips " +
+                    "and lights. Switch quickly with the button at the table's bottom right."));
+            if (openTable) body.append(button("Edit the table…", openTable, "gpt-wide-btn"));
+            render();
+            const off = presets.onChange(render);
+            body.closest(".gpt-panel")._onClose = off;
+        },
+    });
+}

@@ -15,7 +15,7 @@ export const LOOK_DEFAULTS = {
     bgColor: "",          // "" = ui2's own table-area colour
     backdrop: "cabin",    // "" = no floor; grain, glow, carpet, clover, deco, wood, cabin
     seats: "lodge",       // "" = none; stool, chair, lodge
-    seatsTakenOnly: false, // a seat only where a player sits
+    seatsTakenOnly: true,  // a seat only where a player sits
     elev: 64,             // camera, degrees above the felt
     cards3d: true,        // board cards as slabs on the felt
     dealAnim: true,       // ...flying in and turning over as they are dealt
@@ -38,16 +38,39 @@ export const UI2_SURROUND = "#16303a";
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
+// One-time switch to this release's table look. Whatever the player had
+// saved is kept first, as a preset of their own (lib/presets.js), so the
+// quick switcher can take them straight back to it; then the whole look goes
+// to the defaults, which are the built-in "christmas" template.
+const SWITCH_ID = "presets-2026-12";
+export const PREVIOUS_PRESET_NAME = "my previous table";
+function switchOnce(prefs) {
+    const saved = prefs.get("look") || {};
+    if (saved.migrated === SWITCH_ID) return;
+    const merged = mergeLook(saved);
+    const differs = JSON.stringify(merged) !== JSON.stringify(LOOK_DEFAULTS);
+    if (differs) {
+        const store = prefs.get("lookPresets") || {};
+        const list = Array.isArray(store.list) ? store.list.slice() : [];
+        list.push({ id: "p" + Date.now().toString(36), name: PREVIOUS_PRESET_NAME, look: merged });
+        prefs.set("lookPresets", { ...store, list });
+    }
+    prefs.set("look", { migrated: SWITCH_ID });
+}
+
+/* The defaults with a saved (possibly partial, possibly older) look over them. */
+export function mergeLook(saved) {
+    const out = clone(LOOK_DEFAULTS);
+    for (const k of Object.keys(out)) {
+        if (!saved || saved[k] === undefined) continue;
+        out[k] = typeof out[k] === "object" ? { ...out[k], ...saved[k] } : saved[k];
+    }
+    return out;
+}
+
 export function createLook(prefs) {
-    const look = () => {
-        const saved = prefs.get("look") || {};
-        const out = clone(LOOK_DEFAULTS);
-        for (const k of Object.keys(out)) {
-            if (saved[k] === undefined) continue;
-            out[k] = typeof out[k] === "object" ? { ...out[k], ...saved[k] } : saved[k];
-        }
-        return out;
-    };
+    switchOnce(prefs);
+    const look = () => mergeLook(prefs.get("look"));
     let cur = look();
     const subs = new Set();
     prefs.onChange((k) => { if (k === "look") { cur = look(); apply(); subs.forEach((f) => f(cur)); } });

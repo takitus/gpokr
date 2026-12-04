@@ -23,9 +23,12 @@ import { createToolsDoc } from "./lib/toolsDoc.js";
 import { startPlayerStats } from "./features/playerStats.js";
 import { startToolsUsers } from "./features/toolsUsers.js";
 import { logIncoming } from "./lib/wire.js";
-import { openTable3dEditor, openLookEditor } from "./editors.js";
+import { openTable3dEditor, openLookEditor, openPresetsEditor } from "./editors.js";
 import { createPrefs } from "./lib/prefs.js";
 import { createLook } from "./lib/look.js";
+import { createPresets } from "./lib/presets.js";
+import { isOpen } from "./lib/panel.js";
+import { startPresetSwitch } from "./features/presetSwitch.js";
 import { createEditors } from "./lib/editors.js";
 
 function addStyles(ctx) {
@@ -107,9 +110,16 @@ export default {
         // The 3D cards wear the chosen back when Card style is on.
         const backStyle = () => (ctx.settings.get("cardStyle") !== false ? cardBackStyle(prefs) : "");
         offs.push(toggled(ctx, "table3d", (c) => startTable3d(c, look, backStyle)));
+        // Look presets, and the quick switcher at the table's bottom right
+        // (with the 3D table, since that is what they change).
+        const presets = createPresets(prefs, look);
+        const openTable = () => { if (!isOpen("table3d")) openTable3dEditor(ctx, look); };
+        const openPresets = () => { if (!isOpen("presets")) openPresetsEditor(ctx, presets, openTable); };
+        offs.push(toggled(ctx, "table3d", (c) => startPresetSwitch(c, presets, openPresets)));
         // The 3D editors work with the table off too, as they always did: set
         // it up, then switch it on.
         offs.push(editors.set("table3d", [
+            { label: "presets", open: () => openPresetsEditor(ctx, presets, openTable) },
             { label: "table", open: () => openTable3dEditor(ctx, look) },
             { label: "chips & light", open: () => openLookEditor(ctx, look) },
         ]));

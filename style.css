@@ -873,3 +873,55 @@ html.gpt-seats body.dark-mode #GGame .iogc-Controls {
     filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45));
 }
 .gpt-tools-smiley svg { display: block; width: 100%; height: 100%; }
+
+/* ---------- look presets (editors.js openPresetsEditor) ---------- */
+.gpt-presets { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
+.gpt-preset-row { display: flex; align-items: center; gap: 4px; }
+.gpt-preset-name {
+    flex: 1 1 auto; min-width: 0; text-align: left;
+    padding: 5px 10px; border-radius: 8px;
+    border: 1px solid var(--sh-line, rgba(127, 127, 127, .4));
+    background: transparent; color: inherit; font: inherit; cursor: pointer;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.gpt-preset-name:hover { background: var(--sh-hover, rgba(127, 127, 127, .15)); }
+.gpt-preset-name.is-on { background: var(--sh-accent, #2fb344); border-color: transparent; color: var(--sh-rail-fg-on, #fff); }
+.gpt-preset-icon { flex: 0 0 auto; width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: inherit; opacity: .6; cursor: pointer; font-size: 13px; }
+.gpt-preset-icon:hover { opacity: 1; background: var(--sh-hover, rgba(127, 127, 127, .15)); }
+.gpt-preset-del { border-color: var(--gpt-red); color: var(--gpt-red); }
+.gpt-preset-input {
+    flex: 1 1 auto; min-width: 0; padding: 5px 8px; border-radius: 8px;
+    border: 1px solid var(--sh-line, rgba(127, 127, 127, .4));
+    background: transparent; color: inherit; font: inherit;
+}
+
+/* ---------- the quick preset switcher (features/presetSwitch.js) ---------- */
+/* Always dark glass: it sits on the table, whatever the page theme. */
+.gpt-preset-switch { position: absolute; right: 10px; bottom: 10px; z-index: 50; font: 13px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; color: #e6eaee; }
+.gpt-preset-switch-btn {
+    display: grid; place-items: center;
+    width: 30px; height: 30px; padding: 0; border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, .18);
+    background: rgba(15, 20, 24, .55); color: #e6eaee;
+    backdrop-filter: blur(6px); cursor: pointer; opacity: .7;
+    transition: opacity .15s, background .15s;
+}
+.gpt-preset-switch-btn:hover, .gpt-preset-switch:has(.gpt-preset-menu:not([hidden])) .gpt-preset-switch-btn { opacity: 1; background: rgba(15, 20, 24, .8); }
+.gpt-preset-menu {
+    position: absolute; right: 0; bottom: 38px;
+    min-width: 190px; max-width: 260px; max-height: 320px; overflow-y: auto;
+    padding: 6px; border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, .15);
+    background: rgba(20, 25, 29, .92); backdrop-filter: blur(10px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+.gpt-preset-menu-head { padding: 2px 8px 6px; font-size: 10px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; opacity: .55; }
+.gpt-preset-menu-item {
+    display: block; width: 100%; padding: 6px 8px 6px 24px; position: relative;
+    border: 0; border-radius: 6px; background: none; color: inherit; font: inherit;
+    text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.gpt-preset-menu-item:hover { background: rgba(255, 255, 255, .1); }
+.gpt-preset-menu-item.is-on::before { content: "✓"; position: absolute; left: 8px; color: #5fd17f; }
+.gpt-preset-menu-item.is-action { opacity: .75; font-size: 12px; }
+.gpt-preset-menu-sep { height: 1px; margin: 5px 4px; background: rgba(255, 255, 255, .12); }

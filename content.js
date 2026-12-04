@@ -12,7 +12,18 @@
     const LEGACY_KEY = "gpe_settings";
     const NICKS_KEY = "gpe_player_nicknames";
     const NOTES_KEY = "gpe_player_notes";
-    const send = () => {
+    // One-time: everyone gets the 3D table switched back on with this release
+    // (the look values that go with it are reset in src/lib/look.js).
+    const MIGRATED_KEY = "gpt_migrated_table3d_2026_12";
+    const migrate = (done) => {
+        chrome.storage.local.get([SETTINGS_KEY, MIGRATED_KEY], (res) => {
+            if (res[MIGRATED_KEY]) return done();
+            const values = res[SETTINGS_KEY] || {};
+            values.table3d = true;
+            chrome.storage.local.set({ [SETTINGS_KEY]: values, [MIGRATED_KEY]: true }, done);
+        });
+    };
+    const send = () => migrate(() => {
         chrome.storage.local.get([SETTINGS_KEY, LEGACY_KEY, NICKS_KEY, NOTES_KEY], (res) => {
             const old = res[LEGACY_KEY] || {};
             window.postMessage({
@@ -24,7 +35,7 @@
                 },
             }, "*");
         });
-    };
+    });
 
     window.addEventListener("message", (e) => {
         if (e.source !== window || !e.data) return;

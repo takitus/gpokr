@@ -1,7 +1,7 @@
 {
     "id": "takitus-tools",
     "name": "GPokr Tools",
-    "version": "3.5.0",
+    "version": "3.6.0",
     "author": "takitus",
     "description": "Player stats (VPIP/PFR/showdowns), notes and nicknames, hand summary, bet readout by street, custom bet buttons, quick chat, thrown props and celebrations, and a 3D table.",
     "docs": "https://github.com/takitus/gpokr",
