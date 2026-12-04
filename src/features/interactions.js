@@ -1,7 +1,7 @@
 /* Thrown props and celebrations.
  *
  * A small chip on the corner of every other player's avatar opens a menu of
- * things to throw at them; a 🥳 button on the felt opens the celebrations
+ * things to throw at them; a 🥳 button in the controls bar opens the celebrations
  * (confetti, clap, dance, rail slide, river). A pick POSTs to /table/interact
  * through the host, the server broadcasts an InteractionEvent to the table,
  * and everyone — the thrower included — plays it from that event, so all of us
@@ -27,6 +27,7 @@ import { ensureCoin, ensureCatalog, ensureProps, classicFrame } from "../lib/leg
 import { playSite, playAsset, warm } from "../lib/sounds.js";
 import { openPanel, button } from "../lib/panel.js";
 import * as wire from "../lib/wire.js";
+import * as controlsBar from "../lib/controlsBar.js";
 
 export const INTERACT_TYPE = "gpe.throw";
 const INTERACT_V = 1;
@@ -48,6 +49,15 @@ const PERSONAL_ORDER = ["celebrate", "clap", "dance", "rail", "river"];
 
 /* ---------- the wire ---------- */
 
+/* Item names that go over the wire under another extension's name. "Quick
+ * Chat & Stats HUD for gpokr.com" speaks this same gpe.throw format and uses
+ * our names for the items we share, but it threw snowballs first, as
+ * "gpqc.rock", and has a penguin, "gpqc.penguin". So ours go out under
+ * those names, and either name plays ours.
+ * Everything else is sent as itself. */
+const WIRE_OUT = { snowball: "gpqc.rock", penguin: "gpqc.penguin" };
+const WIRE_IN = { "gpqc.rock": "snowball", "gpqc.penguin": "penguin" };
+
 export function seededRand(seed) {
     let a = (seed | 0) || 1;
     return function () {
@@ -65,7 +75,7 @@ export function buildPayload(steps) {
         if (!Array.isArray(step) || !step.length) continue;
         const name = String(step[0]);
         if (name === "wait") q.push(["wait", step[1] | 0]);
-        else { if (items >= Q_MAX_ITEMS) break; items += 1; q.push([name]); }
+        else { if (items >= Q_MAX_ITEMS) break; items += 1; q.push([WIRE_OUT[name] || name]); }
         if (q.length >= Q_MAX_STEPS) break;
     }
     if (!q.length) return null;
@@ -86,7 +96,7 @@ export function parsePayload(raw, known) {
     let total = 0, items = 0;
     for (const step of obj.q.slice(0, Q_MAX_STEPS)) {
         if (!Array.isArray(step) || typeof step[0] !== "string") continue;
-        const name = step[0];
+        const name = WIRE_IN[step[0]] || step[0];
         if (name === "wait") {
             const ms = Math.max(0, Math.min(Q_MAX_WAIT_MS, step[1] | 0));
             if (!ms) continue;
@@ -100,7 +110,10 @@ export function parsePayload(raw, known) {
         items += 1;
         q.push([name]);
     }
-    return q.length ? { seed: obj.s | 0, q } : null;
+    // The other extension also names the target ("t"), and addresses the send to
+    // nobody when it could not find their user id: the name is then all there is.
+    const toName = typeof obj.t === "string" ? obj.t.slice(0, 40) : "";
+    return q.length ? { seed: obj.s | 0, q, toName } : null;
 }
 
 /* ---------- the feature ---------- */
@@ -209,6 +222,8 @@ export function startInteractions(ctx, tracker, editors) {
                 cooldownMs: spec.cooldownMs || COOLDOWN_MS,
                 sound: spec.sound || null,
                 launchSound: spec.launchSound || null,
+                hitAsset: spec.hitAsset || null,      // one of ours (assets/audio), on impact
+                cueAsset: spec.cueAsset || null,      // ...or when the animation calls for it
                 flinch: spec.flinch !== false,
                 ensure: () => ensureProps(ctx).then((ok) => (ok ? props.ready(key) : false)),
                 throw: (from, to, table, opts) => window.GPE_PROPS && GPE_PROPS.toss(key, from, to, table, opts),
@@ -218,7 +233,7 @@ export function startInteractions(ctx, tracker, editors) {
         rebuildMenus();
     };
     ensureCatalog(ctx).then((ok) => { if (ok) syncCatalog(); });
-    warm(ctx, ["bet", "check", "fold"], ["hooray", "celebrate", "railslide", "golfclap"]);
+    warm(ctx, ["bet", "check", "fold"], ["hooray", "celebrate", "railslide", "golfclap", "present", "sleighbells", "penguin"]);
 
     /* ----- celebrations gate ----- */
     const celebrationsAllowed = () => {
@@ -253,8 +268,13 @@ export function startInteractions(ctx, tracker, editors) {
             const to = liveRect(target);
             if (!to) return false;                       // they left mid-sequence
             const from = fromSeat >= 0 ? liveRect(avatarOf(fromSeat)) : null;   // null: from the near rail
-            const landed = () => { if (item.flinch !== false) flinch(target); playSite(item.sound); };
-            return !!item.throw(from, to, tableFrame(), { denom, onHit: landed, onArrive: landed, avatar: target });
+            const landed = () => {
+                if (item.flinch !== false) flinch(target);
+                playSite(item.sound);
+                if (item.hitAsset) playAsset(ctx, item.hitAsset);
+            };
+            const cue = () => { if (item.cueAsset) playAsset(ctx, item.cueAsset); };
+            return !!item.throw(from, to, tableFrame(), { denom, onHit: landed, onArrive: landed, onCue: cue, avatar: target });
         });
     }
 
@@ -266,7 +286,11 @@ export function startInteractions(ctx, tracker, editors) {
         if (!fromId || running.has(fromId) || running.size >= Q_MAX_RUNNING) return;
         const parsed = parsePayload(event.payload, (k) => !!ITEMS[k]);
         if (!parsed) return;
-        const toSeat = seatOfUser(Number(event.toUserId) || 0);
+        let toSeat = seatOfUser(Number(event.toUserId) || 0);
+        if (toSeat < 0 && parsed.toName) {
+            const want = parsed.toName.trim().toLowerCase();
+            toSeat = players().findIndex((p) => p && p.user && String(p.user.name || "").trim().toLowerCase() === want);
+        }
         if (toSeat < 0) return;
         const fromSeat = seatOfUser(fromId);
         const rand = seededRand(parsed.seed);
@@ -390,24 +414,21 @@ export function startInteractions(ctx, tracker, editors) {
 
     /* ----- buttons ----- */
     const seatButtons = new Map();   // seat -> button
-    // The celebrations button lives in the chat bar, with share and quick chat:
-    // the classic one sat by the pot, which ui2 draws on its canvas, and a
-    // button on the felt was too small to find. It is always shown while
-    // celebrations are on, dimmed with the reason when it cannot fire.
-    const personalBtns = new Set();
-    offs.push(ctx.ui.register("chat.toolbar", slot(ctx, (el) => {
-        el.classList.add("gpt-root");
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "gpt-chat-btn gpt-personal-btn";
-        b.textContent = "🥳 celebrate";
-        b.addEventListener("mouseenter", () => { if (!b.disabled) personalMenu.open(b, null); });
-        b.addEventListener("mouseleave", personalMenu.later);
-        b.addEventListener("click", (e) => { e.preventDefault(); if (!b.disabled) personalMenu.open(b, null); });
-        el.append(b);
-        personalBtns.add(b);
-        return { destroy() { personalBtns.delete(b); } };
-    })));
+    // The celebrations button sits at the left end of ui2's controls bar, the
+    // strip under the table (lib/controlsBar.js), first in the group there.
+    // (The classic one sat by the pot, which ui2 draws on its canvas; in the
+    // chat bar it made the game window taller than the page.) Shown while
+    // celebrations are on, dimmed with the reason when it cannot fire, and
+    // out of the way while ui2's betting buttons are up: it cannot fire
+    // during a hand, and they need the room.
+    const personalBtn = document.createElement("button");
+    personalBtn.type = "button";
+    personalBtn.className = "gpt-root gpt-chat-btn gpt-personal-btn";
+    personalBtn.textContent = "🥳 celebrate";
+    personalBtn.addEventListener("mouseenter", () => { if (!personalBtn.disabled) personalMenu.open(personalBtn, null); });
+    personalBtn.addEventListener("mouseleave", personalMenu.later);
+    personalBtn.addEventListener("click", (e) => { e.preventDefault(); if (!personalBtn.disabled) personalMenu.open(personalBtn, null); });
+    offs.push(() => controlsBar.detach(personalBtn));
 
     let raf = 0;
     const place = () => {
@@ -450,13 +471,12 @@ export function startInteractions(ctx, tracker, editors) {
         const on = celebOn();
         const seated = me >= 0;
         const between = celebrationsAllowed();
-        for (const b of personalBtns) {
-            if (b.hidden === on) b.hidden = !on;
-            b.disabled = !(seated && between);
-            b.title = !seated ? "take a seat to celebrate"
+        if (on && !controlsBar.bettingShown() && controlsBar.attach(personalBtn, 10)) {
+            personalBtn.disabled = !(seated && between);
+            personalBtn.title = !seated ? "take a seat to celebrate"
                 : !between ? "not while the hand is playing — free again once it's over"
                 : "celebrate: confetti, clap, dance, rail slide, river";
-        }
+        } else if (personalBtn.isConnected) controlsBar.detach(personalBtn);
         if (!on || !seated || !between) personalMenu.close();
     };
     place();

@@ -135,7 +135,10 @@
     let leatherColorHex = "#1d1a16"; // near-black brown tint for the rail material
     let logoOpacity = LOGO_OPACITY;  // felt-center watermark opacity (editor)
     let backdropStyle = "";          // "" = none, the flat surround color as before
-    let seatStyle = "";              // "" = bare floor, "stool" or "chair" at every seat
+    let seatStyle = "";              // "" = bare floor, or one of SEAT_KINDS at every seat
+    const SEAT_KINDS = ["stool", "chair", "lodge"];
+    let seatsTakenOnly = false;      // true: a seat only where someone is sitting
+    let rimColorHex = "";            // "" = the felt-edge colour, COL_FELT_EDGE
 
     // The floor is a real table height below the top. The scale is fixed by the
     // felt: the table spans ~31 world units and reads as a 2.4m poker table, so
@@ -223,6 +226,25 @@
     // multiplies the tint down; without it the seat top reads darker than the
     // black sides it is supposed to be brighter than.
     const CHAIR_COL_PRINT = 0x3a3a42;
+
+    // The third option: a lodge armchair — a chunky box frame of dark
+    // reclaimed planks, broad flat arms on square posts, a kilim-striped seat
+    // cushion, a charcoal back cushion with a cream zigzag down its middle,
+    // and an oatmeal lumbar pillow. It is lower than the other two (a lounge
+    // seat, not a card-room one) so its arms come level with the table top
+    // instead of standing over the rail.
+    const LODGE_HW = 2.7;                    // 42cm, half the outside width
+    const LODGE_FRONT = -2.1, LODGE_BACK = 2.3;
+    const LODGE_SEAT_TOP = -2.6;             // top of the cushion, 55cm
+    const LODGE_CUSH_H = 0.8;
+    const LODGE_ARM_TOP = -0.45;             // just under the table top
+    const LODGE_ARM_W = 0.95, LODGE_ARM_T = 0.32;
+    const LODGE_POST = 0.8;                  // square front and back posts
+    const LODGE_SIDE_T = 0.65;               // the planked side panels
+    const LODGE_BACK_HH = 1.75, LODGE_BACK_T = 0.9;
+    const LODGE_BACK_LEAN = 0.2;             // radians the back cushion lies back
+    const LODGE_COL_WOOD = 0x6b4426;
+    const LODGE_WOOD_SCALE = 5;              // planks 1.25 units (10cm) wide
 
     // The element the table is drawn into and framed by: the classic client's
     // .iogc-GameWindow-table, or whatever setHost() was handed — ui2 has no
@@ -347,6 +369,9 @@
         // repeat 20 that is ~1.9 units, ~14cm — a floorboard. At repeat 5 it was
         // 58cm, which is why the floor looked like a close-up of a deck.
         wood:   { color: "#4a3220", light: "#a87c50", repeat: 20, rough: 0.72 },
+        // The log cabin (see buildCabin): the same planks, honey-warm and wider
+        // (repeat 14 is a ~20cm board), with the rest of the room built on top.
+        cabin:  { color: "#5e3d22", light: "#b08455", repeat: 14, rough: 0.7 },
     };
 
     // Fine, near-black tarmac grain: the "it should not look like a flat fill"
@@ -575,7 +600,7 @@
         const cv = style === "carpet" ? carpetCanvas(N)
             : style === "clover" ? cloverCanvas(N)
                 : style === "deco" ? decoCanvas(N)
-                    : style === "wood" ? woodCanvas(N)
+                    : (style === "wood" || style === "cabin") ? woodCanvas(N)
                         : style === "glow" ? glowCanvas(N)
                             : grainCanvas(N);
         const tex = new T.CanvasTexture(cv);
@@ -827,6 +852,7 @@
         if (s) s.shadowDirty = true;   // geometry moved: the shadow map is stale
         if (!s || !s.scene) return;
         const T = window.THREE;
+        disposeCabin(s);
         if (s.floor) {
             s.scene.remove(s.floor);
             if (s.floorMat) { if (s.floorMat.map) s.floorMat.map.dispose(); s.floorMat.dispose(); }
@@ -858,8 +884,797 @@
         s.floor.position.y = FLOOR_Y;
         s.floor.receiveShadow = true;        // the table drops a shadow onto it
         s.scene.add(s.floor);
+        if (backdropStyle === "cabin") buildCabin(s);
         s.needsRender = Math.max(s.needsRender || 0, 2);
     }
+
+    // ---------- the cabin: a backdrop that is a room ----------
+    // "cabin" is the one backdrop that is more than a floor: a log cabin in
+    // winter. Hardwood planks (the wood swatch, warmer and wider), a woven rug
+    // under the table, log walls behind the seats with both back corners cut
+    // across at 45 degrees: a stone fireplace with a live fire in the top-right
+    // one and the front door standing open in the top-left, with snow blowing
+    // in across the boards.
+    //
+    // Where things go is decided on SCREEN, not in the world. The empty corners
+    // the door and the fire belong in are a fact about ui2's layout (the top
+    // seats sit in the middle, the side columns hug the edges), so the wall is
+    // placed where a ray through a fixed point near the top of the frame meets
+    // the floor, and the door and fireplace where rays through the two corners
+    // do. Rays go through the reference camera, like the seats, so the room is
+    // part of the table's furniture and does not swim as the view angle moves;
+    // it is rebuilt when the table is resized.
+    //
+    // At 64 degrees nothing upright is seen face-on: a wall shows as a band
+    // across the top of the frame and runs out of it, which is all a back wall
+    // needs to do here. One unit is ~7.7cm (see FLOOR_Y).
+    const CABIN_WALL_NDC_Y = 0.74;    // the corners meet the floor ~13% down from the top,
+                                      // far enough back that the hearth clears the rail
+    const CABIN_DOOR_NDC_X = -0.64;   // centre of the doorway, across the frame
+    const CABIN_FIRE_NDC_X = 0.64;    // centre of the fireplace
+    const CABIN_WALL_T = 2.2;         // log wall thickness
+    const CABIN_DOOR_W = 8.5, CABIN_DOOR_H = 23;      // 65cm by 1.8m: a cabin door, and more of the room shows
+    const CABIN_FIRE_W = 17, CABIN_FIRE_D = 5;        // fireplace breast, 1.3m wide, 40cm proud
+    const CABIN_DOOR_OPEN = 0.85;                     // ~50 degrees: about a third of the way open
+    const CABIN_FIRE_BACK = 1.3;                      // ...of which 10cm is sunk into the wall
+    const CABIN_HEARTH_D = 3.9;                       // hearth, 30cm out from the breast
+    const CABIN_BOX_W = 8.5, CABIN_BOX_H = 8, CABIN_BOX_D = 3.6;   // the firebox opening
+    const CABIN_CORNER = 22;                          // the cut across each back corner, 1.7m
+    // The rug's reach from the table's centre toward each side: it is not
+    // centred, so it can run further toward the door than toward the near
+    // right. About 2.7m by 2.9m.
+    const CABIN_RUG = { door: 20, right: 15.5, hearth: 19, left: 19 };
+    const CABIN_RUG_HW = (CABIN_RUG.door + CABIN_RUG.right) / 2, CABIN_RUG_HD = (CABIN_RUG.hearth + CABIN_RUG.left) / 2;
+    const CABIN_SNOW = 320;                           // flakes in the air at once
+    const CABIN_FPS = 30;                             // fire and snow redraw rate
+    // The firelight's strength. Bright enough that its side of the room is lit
+    // by it, not just tinted, so the shadows it throws read against the lamp.
+    const CABIN_FIRE_I = 14;
+
+    // Horizontal logs with light chinking between them, seamless both ways:
+    // four logs per tile, each shaded round (bright along its crown, dark where
+    // it turns away into the chinking), grain stretched along the log.
+    function logWallCanvas(N) {
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = N;
+        const ctx = cv.getContext("2d");
+        const img = ctx.createImageData(N, N);
+        const grain = makeNoise(24), fine = makeNoise(96), mud = makeNoise(40);
+        const H = N / 4;
+        const tones = [1.0, 0.88, 1.06, 0.93];
+        for (let y = 0; y < N; y++) {
+            const row = Math.floor(y / H), t = (y % H) / H;
+            const chink = t < 0.07 || t > 0.93;
+            for (let x = 0; x < N; x++) {
+                const u = x / N, v = y / N;
+                let r, g, b;
+                if (chink) {
+                    const m = 0.82 + 0.25 * mud(u, v);
+                    r = 178 * m; g = 166 * m; b = 142 * m;
+                } else {
+                    const k = (t - 0.07) / 0.86;
+                    const round = Math.pow(Math.sin(Math.PI * k), 0.6);
+                    const shade = (0.38 + 0.62 * round) * tones[row];
+                    const gr = 0.78 + 0.34 * grain(u, v * 8) + 0.1 * (fine(u, v) - 0.5);
+                    r = 128 * shade * gr; g = 84 * shade * gr; b = 50 * shade * gr;
+                }
+                const i = (y * N + x) * 4;
+                img.data[i] = Math.min(255, r); img.data[i + 1] = Math.min(255, g); img.data[i + 2] = Math.min(255, b);
+                img.data[i + 3] = 255;
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        return cv;
+    }
+
+    // The door: five upright boards and a Z brace, in colour.
+    function doorCanvas() {
+        const W = 256, H = 512;
+        const cv = document.createElement("canvas");
+        cv.width = W; cv.height = H;
+        const ctx = cv.getContext("2d");
+        const boards = 5, bw = W / boards;
+        const tones = ["#6e4526", "#7a4c2a", "#653f22", "#744828", "#6a4324"];
+        for (let k = 0; k < boards; k++) {
+            ctx.fillStyle = tones[k];
+            ctx.fillRect(k * bw, 0, bw, H);
+            ctx.fillStyle = "#2a180c";
+            ctx.fillRect(k * bw, 0, 2, H);
+        }
+        ctx.fillStyle = "#4e301a";
+        ctx.fillRect(0, H * 0.12, W, 34);
+        ctx.fillRect(0, H * 0.82, W, 34);
+        ctx.save();
+        ctx.translate(0, H * 0.82 + 17);
+        ctx.rotate(-Math.atan2(H * 0.7 - 34, W));
+        ctx.fillRect(0, -15, Math.hypot(W, H * 0.7), 30);
+        ctx.restore();
+        return cv;
+    }
+
+    // A Christmas rug, square with the walls: a deep red field scattered with
+    // pine trees (some frosted, some with a gold star), little snowy cabins
+    // with lit windows, deer, and falling snow, inside a green border of white
+    // snowflakes edged with a cream rule. Laid out from a fixed seed so it is
+    // the same rug every time.
+    function rugCanvas() {
+        const W = 1024, H = Math.round(1024 * CABIN_RUG_HD / CABIN_RUG_HW);
+        const cv = document.createElement("canvas");
+        cv.width = W; cv.height = H;
+        const ctx = cv.getContext("2d");
+        let seed = 20261225;
+        const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+        const rect = (d, color) => { ctx.fillStyle = color; ctx.fillRect(d, d, W - 2 * d, H - 2 * d); };
+
+        // ---- border ----
+        rect(0, "#3e0c0c");                      // dark red binding
+        rect(7, "#2d5a33");                      // green band
+        const flake = (cx, cy, r) => {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.strokeStyle = "#f2efe6";
+            ctx.lineWidth = 2.2;
+            ctx.lineCap = "round";
+            for (let k = 0; k < 6; k++) {
+                ctx.rotate(Math.PI / 3);
+                ctx.beginPath();
+                ctx.moveTo(0, 0); ctx.lineTo(0, -r);
+                ctx.moveTo(0, -r * 0.55); ctx.lineTo(r * 0.28, -r * 0.8);
+                ctx.moveTo(0, -r * 0.55); ctx.lineTo(-r * 0.28, -r * 0.8);
+                ctx.stroke();
+            }
+            ctx.restore();
+        };
+        const BM = 29;                           // the band's middle line
+        const STEP = 30;
+        for (let x = BM; x <= W - BM + 1; x += (W - 2 * BM) / Math.round((W - 2 * BM) / STEP)) { flake(x, BM, 10); flake(x, H - BM, 10); }
+        for (let y = BM; y <= H - BM + 1; y += (H - 2 * BM) / Math.round((H - 2 * BM) / STEP)) { flake(BM, y, 10); flake(W - BM, y, 10); }
+        rect(50, "#ece4d0");                     // cream rule
+        rect(54, "#1f4426");                     // thin dark green rule
+        rect(57, "#7d1717");                     // the red field
+
+        // ---- the field: everything sorted top to bottom, so nearer things overlap ----
+        const IN = 70;
+        const items = [];
+        const spot = () => [IN + rnd() * (W - 2 * IN), IN + 10 + rnd() * (H - 2 * IN - 10)];
+        const per = (n) => Math.round(n * (W * H) / (1024 * 620));    // so many per 1024x620 of rug
+        for (let i = 0; i < per(170); i++) { const [x, y] = spot(); items.push({ kind: "tree", x, y, h: 26 + rnd() * 46 }); }
+        for (let i = 0; i < per(8); i++) { const [x, y] = spot(); items.push({ kind: "cabin", x, y, s: 0.9 + rnd() * 0.5 }); }
+        for (let i = 0; i < per(10); i++) { const [x, y] = spot(); items.push({ kind: "deer", x, y, s: 0.8 + rnd() * 0.4, f: rnd() < 0.5 ? -1 : 1 }); }
+        items.sort((a, b) => a.y - b.y);
+
+        const GREENS = ["#1d4a2b", "#2a6136", "#3c7a3e", "#4f8a4a", "#2f5e47"];
+        const tree = (x, y, h) => {
+            const g = GREENS[Math.floor(rnd() * GREENS.length)];
+            const frost = rnd() < 0.3;
+            const w = h * (0.5 + rnd() * 0.15);
+            ctx.fillStyle = "#4a2e1a";
+            ctx.fillRect(x - h * 0.04, y - h * 0.1, h * 0.08, h * 0.12);   // trunk
+            for (let t = 0; t < 3; t++) {                                   // three tiers
+                const top = y - h + t * h * 0.27, base = top + h * 0.48, hw = w * (0.32 + t * 0.17);
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.moveTo(x, top); ctx.lineTo(x + hw, base); ctx.lineTo(x - hw, base);
+                ctx.closePath(); ctx.fill();
+                ctx.fillStyle = "rgba(0,0,0,.18)";                          // shade the right side
+                ctx.beginPath();
+                ctx.moveTo(x, top); ctx.lineTo(x + hw, base); ctx.lineTo(x + hw * 0.2, base);
+                ctx.closePath(); ctx.fill();
+                if (frost) {
+                    ctx.fillStyle = "rgba(240,240,230,.75)";
+                    for (let k = 0; k < 6; k++) {
+                        const u = rnd(), v = rnd();
+                        ctx.fillRect(x + (u - 0.5) * 2 * hw * v, top + (base - top) * v, 2, 2);
+                    }
+                }
+            }
+            if (rnd() < 0.18) {                                             // a gold star
+                ctx.fillStyle = "#f0c44a";
+                ctx.beginPath();
+                for (let k = 0; k < 10; k++) {
+                    const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 2.2 : 5.5;
+                    ctx.lineTo(x + Math.cos(a) * r, y - h - 2 + Math.sin(a) * r);
+                }
+                ctx.fill();
+            }
+        };
+        const cabin = (x, y, s) => {
+            const w = 38 * s, h = 22 * s;
+            ctx.fillStyle = "#8a5a36";                                      // log walls
+            ctx.fillRect(x - w / 2, y - h, w, h);
+            ctx.fillStyle = "rgba(0,0,0,.25)";
+            for (let k = 1; k < 4; k++) ctx.fillRect(x - w / 2, y - h + (h * k) / 4, w, 1);
+            ctx.fillStyle = "#f4d277";                                      // lit windows
+            ctx.fillRect(x - w * 0.36, y - h * 0.68, w * 0.18, h * 0.32);
+            ctx.fillRect(x + w * 0.18, y - h * 0.68, w * 0.18, h * 0.32);
+            ctx.fillStyle = "#e8e2d4";                                      // door
+            ctx.fillRect(x - w * 0.07, y - h * 0.55, w * 0.14, h * 0.55);
+            ctx.fillStyle = "#5a2620";                                      // roof
+            ctx.beginPath();
+            ctx.moveTo(x - w * 0.62, y - h); ctx.lineTo(x, y - h - 18 * s); ctx.lineTo(x + w * 0.62, y - h);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "#f3efe6";                                      // snow on it
+            ctx.beginPath();
+            ctx.moveTo(x - w * 0.62, y - h); ctx.lineTo(x, y - h - 18 * s); ctx.lineTo(x + w * 0.62, y - h);
+            ctx.lineTo(x + w * 0.5, y - h - 3 * s); ctx.lineTo(x, y - h - 12 * s); ctx.lineTo(x - w * 0.5, y - h - 3 * s);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "rgba(243,239,230,.9)";                         // a drift at its feet
+            ctx.beginPath();
+            ctx.ellipse(x, y, w * 0.75, 3.5 * s, 0, 0, Math.PI * 2);
+            ctx.fill();
+        };
+        const deer = (x, y, s, f) => {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.scale(s * f, s);
+            ctx.fillStyle = ctx.strokeStyle = "#c79a64";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.ellipse(0, -9, 7, 3.4, 0, 0, Math.PI * 2); ctx.fill();   // body
+            ctx.beginPath();
+            for (const lx of [-5, -3, 4, 6]) { ctx.moveTo(lx, -8); ctx.lineTo(lx, 0); }  // legs
+            ctx.moveTo(6, -10); ctx.lineTo(9, -16);                                       // neck
+            ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(10.5, -16.5, 2.6, 1.7, 0.3, 0, Math.PI * 2); ctx.fill();  // head
+            ctx.lineWidth = 1;
+            ctx.beginPath();                                                              // antlers
+            ctx.moveTo(9.5, -18); ctx.lineTo(8, -23); ctx.moveTo(8.7, -20.5); ctx.lineTo(6.5, -21.5);
+            ctx.moveTo(10.5, -18); ctx.lineTo(12, -23); ctx.moveTo(11.3, -20.5); ctx.lineTo(13.5, -21.5);
+            ctx.stroke();
+            ctx.restore();
+        };
+        for (const it of items) {
+            if (it.kind === "tree") tree(it.x, it.y, it.h);
+            else if (it.kind === "cabin") cabin(it.x, it.y, it.s);
+            else deer(it.x, it.y, it.s, it.f);
+        }
+        // falling snow, and a few twinkles
+        ctx.fillStyle = "rgba(245,242,232,.85)";
+        for (let i = 0; i < per(420); i++) {
+            const r = 0.8 + rnd() * 1.4;
+            ctx.beginPath(); ctx.arc(IN - 8 + rnd() * (W - 2 * IN + 16), IN - 8 + rnd() * (H - 2 * IN + 16), r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.strokeStyle = "rgba(250,246,232,.9)";
+        ctx.lineWidth = 1.2;
+        for (let i = 0; i < per(26); i++) {
+            const x = IN + rnd() * (W - 2 * IN), y = IN + rnd() * (H - 2 * IN), r = 4 + rnd() * 3;
+            ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.stroke();
+        }
+
+        // wool: soft, uneven, never one flat dye, with a faint row weave
+        const n = makeNoise(90), s2 = makeNoise(300);
+        const img = ctx.getImageData(0, 0, W, H);
+        for (let y = 0; y < H; y++) {
+            const row = (y & 1) ? 5 : -5;
+            for (let x = 0; x < W; x++) {
+                const i = (y * W + x) * 4;
+                const d = (n(x / W, y / H) - 0.5) * 22 + (s2(x / W, y / H) - 0.5) * 20 + row;
+                for (let k = 0; k < 3; k++) img.data[i + k] = Math.max(0, Math.min(255, img.data[i + k] + d));
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        return cv;
+    }
+
+    // Snow on the floorboards inside the door: a fan that is thick at the
+    // threshold and thins and spreads as it reaches into the room. White with
+    // the shape in alpha; v = 0 is the door.
+    function driftCanvas(N) {
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = N;
+        const ctx = cv.getContext("2d");
+        const img = ctx.createImageData(N, N);
+        const n = makeNoise(10), f = makeNoise(60);
+        const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+        for (let y = 0; y < N; y++) {
+            for (let x = 0; x < N; x++) {
+                const u = x / N, v = y / N;
+                const half = 0.2 + 0.32 * v;
+                const d = Math.abs(u - 0.5) / half + (n(u, v) - 0.5) * 0.7;
+                let a = (1 - sm(0.55, 1.0, d)) * Math.pow(1 - v, 1.3);
+                a *= 0.75 + 0.5 * f(u, v);
+                if (f(u * 3 % 1, v * 3 % 1) > 0.8 && v < 0.9) a = Math.max(a, 0.35 * (1 - v));   // stray clumps
+                const i = (y * N + x) * 4;
+                img.data[i] = 244; img.data[i + 1] = 248; img.data[i + 2] = 255;
+                img.data[i + 3] = Math.max(0, Math.min(255, a * 255));
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        return cv;
+    }
+
+    // Outside: snowfield, faintly blue in the dark, with a little sparkle.
+    function snowfieldCanvas(N) {
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = N;
+        const ctx = cv.getContext("2d");
+        const img = ctx.createImageData(N, N);
+        const n = makeNoise(12), sp = makeNoise(128);
+        for (let y = 0; y < N; y++) {
+            for (let x = 0; x < N; x++) {
+                const u = x / N, v = y / N;
+                let l = 0.82 + 0.14 * n(u, v);
+                if (sp(u, v) > 0.86) l += 0.12;
+                const i = (y * N + x) * 4;
+                img.data[i] = 205 * l; img.data[i + 1] = 222 * l; img.data[i + 2] = 245 * l; img.data[i + 3] = 255;
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        return cv;
+    }
+
+    function flakeCanvas() {
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = 32;
+        const ctx = cv.getContext("2d");
+        const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        g.addColorStop(0, "rgba(255,255,255,1)");
+        g.addColorStop(0.45, "rgba(255,255,255,0.8)");
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 32, 32);
+        return cv;
+    }
+
+    // A photographed texture from assets/, repeating. Asked for with CORS like
+    // the logo (see loadLogoTexture). It draws blank until the file arrives;
+    // the cabin is redrawing anyway, and this asks for one more frame.
+    function photoTexture(T, s, path, color) {
+        const t = new T.TextureLoader().load(assetUrl(path), () => {
+            s.needsRender = Math.max(s.needsRender || 0, 2);
+        });
+        t.wrapS = t.wrapT = T.RepeatWrapping;
+        t.anisotropy = 8;
+        t.colorSpace = color ? T.SRGBColorSpace : T.NoColorSpace;
+        return t;
+    }
+
+    // The canvases cost real time to draw (the rug alone is 600k pixels), so
+    // they are made once a session and kept across rebuilds; dispose() frees them.
+    function cabinTextures(T, s) {
+        if (s.cabinTex) return s.cabinTex;
+        const tex = (cv, repeat) => {
+            const t = new T.CanvasTexture(cv);
+            t.colorSpace = T.SRGBColorSpace;
+            t.anisotropy = 8;
+            if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping;
+            return t;
+        };
+        s.cabinTex = {
+            logs: tex(logWallCanvas(512), true),
+            stone: photoTexture(T, s, "assets/textures/stone_wall_diff.jpg", true),
+            stoneNormal: photoTexture(T, s, "assets/textures/stone_wall_nor.jpg", false),
+            door: tex(doorCanvas(), false),
+            rug: tex(rugCanvas(), false),
+            drift: tex(driftCanvas(256), false),
+            snowfield: tex(snowfieldCanvas(256), true),
+            flake: tex(flakeCanvas(), false),
+        };
+        return s.cabinTex;
+    }
+
+    // UVs from world position, chosen by which way each face looks, so a
+    // texture keeps one scale across every box it is laid on (the wall around
+    // the door is three boxes; the fireplace is several) and the seams line up.
+    function worldUV(geo, scale) {
+        const pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv;
+        for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+            const nx = Math.abs(nor.getX(i)), ny = Math.abs(nor.getY(i));
+            if (ny > 0.5) uv.setXY(i, x / scale, z / scale);
+            else if (nx > 0.5) uv.setXY(i, z / scale, y / scale);
+            else uv.setXY(i, x / scale, y / scale);
+        }
+        uv.needsUpdate = true;
+        return geo;
+    }
+
+    // Flames: camera-facing quads drawing a licking flame from noise in the
+    // fragment shader, added onto whatever is behind them.
+    const FLAME_VERT = `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+    const FLAME_FRAG = `
+        uniform float uTime; uniform float uSeed; uniform float uGain;
+        varying vec2 vUv;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+            vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+        void main() {
+            vec2 uv = vUv;
+            float n = fbm(vec2(uv.x * 3.0 + uSeed, uv.y * 2.2 - uTime * 2.1));
+            float w = mix(0.46, 0.06, uv.y);
+            float d = abs(uv.x - 0.5 + (n - 0.5) * 0.25 * uv.y) / w;
+            float shape = 1.0 - smoothstep(0.35, 1.0, d + (n - 0.5) * 0.8 + uv.y * 0.35);
+            shape *= smoothstep(0.0, 0.1, uv.y) * (1.0 - smoothstep(0.6, 1.0, uv.y + (n - 0.5) * 0.4));
+            vec3 hot = vec3(1.0, 0.86, 0.45), warm = vec3(1.0, 0.42, 0.08), deep = vec3(0.7, 0.12, 0.02);
+            vec3 col = mix(deep, warm, smoothstep(0.0, 0.5, shape));
+            col = mix(col, hot, smoothstep(0.55, 1.0, shape) * (1.0 - uv.y));
+            float a = clamp(shape * uGain, 0.0, 1.0);
+            gl_FragColor = vec4(col * a, a);
+        }`;
+
+    function cabinLayout(s) {
+        const T = window.THREE;
+        const el = tableEl();
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return null;
+        const cam = seatRefCamera(s, r);
+        const ray = new T.Raycaster();
+        const floor = new T.Plane(new T.Vector3(0, 1, 0), -FLOOR_Y);
+        const at = (nx, ny) => {
+            const hit = new T.Vector3();
+            ray.setFromCamera(new T.Vector2(nx, ny), cam);
+            return ray.ray.intersectPlane(floor, hit) ? hit : null;
+        };
+        const c = at(0, CABIN_WALL_NDC_Y), d = at(CABIN_DOOR_NDC_X, CABIN_WALL_NDC_Y), f = at(CABIN_FIRE_NDC_X, CABIN_WALL_NDC_Y);
+        if (!c || !d || !f) return null;
+        return { wallZ: c.z, doorX: d.x, fireX: f.x, key: s.refCamKey };
+    }
+
+    function disposeCabin(s) {
+        if (s.cabin) s.scene.remove(s.cabin);
+        for (const g of s.cabinGeos || []) g.dispose();
+        for (const m of s.cabinMats || []) m.dispose();
+        s.cabin = null; s.cabinGeos = []; s.cabinMats = [];
+        s.cabinFlames = null; s.cabinSnow = null; s.cabinLight = null; s.cabinEmbers = null;
+        s.cabinKey = null;
+    }
+
+    function buildCabin(s) {
+        const T = window.THREE;
+        disposeCabin(s);
+        const L = cabinLayout(s);
+        if (!L) return;
+        const tex = cabinTextures(T, s);
+        const geos = s.cabinGeos = [], mats = s.cabinMats = [];
+        const G = (g) => { geos.push(g); return g; };
+        const M = (m) => { mats.push(m); return m; };
+        const room = new T.Group();
+        const add = (parent, geo, mat, o) => {
+            const m = new T.Mesh(geo, mat);
+            if (o && o.receive) m.receiveShadow = true;
+            parent.add(m);
+            return m;
+        };
+        const box = (w, h, d, cx, cy, cz) => { const g = new T.BoxGeometry(w, h, d); g.translate(cx, cy, cz); return g; };
+        const Y0 = FLOOR_Y, TOP = FLOOR_Y + 70, WT = CABIN_WALL_T;
+        const LOG_SCALE = 14;                       // four logs per 14 units: 27cm logs
+        const STONE_SCALE = 22;                     // the scan is 2m square; this is ~1.7m
+        const logMat = M(new T.MeshStandardMaterial({ map: tex.logs, roughness: 0.85, metalness: 0 }));
+        const trimMat = M(new T.MeshStandardMaterial({ color: 0x3a2414, roughness: 0.7 }));
+        // Fieldstone, photographed: Poly Haven's "Stone Wall" (CC0), colour and
+        // OpenGL normal map, cut to 512px (assets/textures/CREDITS.txt). The
+        // normal map is what makes the round stones stand out of the mortar.
+        const stoneMat = M(new T.MeshStandardMaterial({
+            map: tex.stone, normalMap: tex.stoneNormal, normalScale: new T.Vector2(1.4, 1.4), roughness: 0.92,
+        }));
+        const logWall = (parent, g) => add(parent, G(worldUV(g, LOG_SCALE)), logMat, { receive: true });
+
+        // ---- the room's walls ----
+        // The corners are cut across at 45 degrees, and the door and fireplace
+        // stand in those cut corners. Each is centred where the layout put it
+        // (in the empty top corners of the frame); the back wall sits half a
+        // chamfer behind, and the side walls run off toward the viewer from
+        // the chamfers' outer ends, along the edges of the frame.
+        const a = CABIN_CORNER / Math.SQRT2;        // a chamfer's reach along each wall
+        const backZ = L.wallZ - a / 2;              // the back wall's room-side face
+        const xl = L.doorX - a / 2, xr = L.fireX + a / 2;   // where the side walls stand
+        logWall(room, box(xr - xl - 2 * a + 2 * WT, TOP - Y0, WT, (xl + xr) / 2, (Y0 + TOP) / 2, backZ - WT / 2));
+        logWall(room, box(WT, TOP - Y0, 90, xl - WT / 2, (Y0 + TOP) / 2, backZ + a - WT + 45));
+        logWall(room, box(WT, TOP - Y0, 90, xr + WT / 2, (Y0 + TOP) / 2, backZ + a - WT + 45));
+
+        // A cut corner: its own frame, facing +z with its room-side face at
+        // z = 0, turned into place. `side` -1 is the left corner, +1 the right.
+        const corner = (side, cx) => {
+            const g = new T.Group();
+            g.position.set(cx, 0, L.wallZ);
+            g.rotation.y = -side * Math.PI / 4;     // its face turns to look across the room
+            room.add(g);
+            return g;
+        };
+        const CL = CABIN_CORNER + 2 * WT;           // a little long, to close the joints
+
+        // ---- top left: the open door ----
+        const door = corner(-1, L.doorX);
+        const dl = -CABIN_DOOR_W / 2, dr = CABIN_DOOR_W / 2, dt = Y0 + CABIN_DOOR_H;
+        logWall(door, box(CL / 2 + dl, TOP - Y0, WT, (-CL / 2 + dl) / 2, (Y0 + TOP) / 2, -WT / 2));
+        logWall(door, box(CL / 2 - dr, TOP - Y0, WT, (CL / 2 + dr) / 2, (Y0 + TOP) / 2, -WT / 2));
+        logWall(door, box(CABIN_DOOR_W, TOP - dt, WT, 0, (dt + TOP) / 2, -WT / 2));
+        add(door, G(box(0.9, CABIN_DOOR_H + 0.9, 0.7, dl - 0.45, Y0 + (CABIN_DOOR_H + 0.9) / 2, 0.35)), trimMat);
+        add(door, G(box(0.9, CABIN_DOOR_H + 0.9, 0.7, dr + 0.45, Y0 + (CABIN_DOOR_H + 0.9) / 2, 0.35)), trimMat);
+        add(door, G(box(CABIN_DOOR_W + 1.8, 0.9, 0.7, 0, dt + 0.45, 0.35)), trimMat);
+        add(door, G(box(CABIN_DOOR_W, 0.35, WT + 0.6, 0, Y0 + 0.17, -WT / 2)), trimMat);   // sill
+        // The door, hung on the jamb nearer the back wall and swung into the
+        // room about a third of the way, so a third of the doorway is open
+        // to the night and the snow blows in through that gap.
+        const doorMat = M(new T.MeshStandardMaterial({ map: tex.door, roughness: 0.75 }));
+        const leafGeo = G(new T.BoxGeometry(CABIN_DOOR_W - 0.3, CABIN_DOOR_H - 0.4, 0.7));
+        leafGeo.translate(-(CABIN_DOOR_W - 0.3) / 2, (CABIN_DOOR_H - 0.4) / 2, 0);
+        const hinge = new T.Group();
+        hinge.position.set(dr - 0.15, Y0 + 0.2, 0.4);
+        hinge.rotation.y = CABIN_DOOR_OPEN;
+        const leaf = new T.Mesh(leafGeo, doorMat);
+        leaf.receiveShadow = true;
+        leaf.castShadow = true;
+        hinge.add(leaf);
+        door.add(hinge);
+        // Outside: a snowfield running away from the door and a few dark pines.
+        // Unlit, so the night reads cold and blue whatever the room's lamps do.
+        tex.snowfield.repeat.set(4, 4);
+        const fieldMat = M(new T.MeshBasicMaterial({ map: tex.snowfield, color: 0x8fa3bf }));
+        const field = add(door, G(new T.PlaneGeometry(70, 50)), fieldMat);
+        field.rotation.x = -Math.PI / 2;
+        field.position.set(0, Y0 + 0.4, -WT - 25);
+        const pineMat = M(new T.MeshLambertMaterial({ color: 0x14261c }));
+        const capMat = M(new T.MeshBasicMaterial({ color: 0x9fb2cc }));
+        const pineGeo = G(new T.ConeGeometry(3.2, 16, 7));
+        const capGeo = G(new T.ConeGeometry(1.5, 4.5, 7));
+        for (const [ox, oz, k] of [[-5, -14, 1], [4, -22, 1.2], [-1, -32, 1.4], [9, -12, 0.8], [-10, -26, 1.1]]) {
+            const p = new T.Mesh(pineGeo, pineMat);
+            p.scale.setScalar(k);
+            p.position.set(ox, Y0 + 8 * k, oz);
+            door.add(p);
+            const c = new T.Mesh(capGeo, capMat);
+            c.scale.setScalar(k);
+            c.position.set(ox, Y0 + 14 * k, oz);
+            door.add(c);
+        }
+        // Snow that has blown in and settled across the boards.
+        const driftMat = M(new T.MeshStandardMaterial({
+            map: tex.drift, transparent: true, depthWrite: false, roughness: 0.9, color: 0xf4f8ff,
+        }));
+        const drift = add(door, G(new T.PlaneGeometry(CABIN_DOOR_W * 2.4, 16)), driftMat, { receive: true });
+        drift.rotation.x = -Math.PI / 2;            // v = 0 lands at the door
+        drift.position.set(0, Y0 + 0.05, 8);
+        // Cold light from outside, falling in across the floor.
+        const cold = new T.PointLight(0x9cc2ff, 2.2, 0, 1);
+        cold.position.set(0, Y0 + 9, 2);
+        door.add(cold);
+        // Snow in the air, in the door's own frame: falling outside, blowing in.
+        const pos = new Float32Array(CABIN_SNOW * 3);
+        const vel = new Float32Array(CABIN_SNOW * 3);
+        const snowGeo = G(new T.BufferGeometry());
+        snowGeo.setAttribute("position", new T.BufferAttribute(pos, 3));
+        const snowMat = M(new T.PointsMaterial({
+            map: tex.flake, size: 0.55, sizeAttenuation: true, transparent: true, depthWrite: false, color: 0xf2f6ff,
+        }));
+        const snow = new T.Points(snowGeo, snowMat);
+        snow.frustumCulled = false;
+        door.add(snow);
+        // Snow comes in only through the open part: from the far jamb to
+        // where the door's free edge stands across the doorway.
+        const gap = Math.min(dr, dr - 0.15 - (CABIN_DOOR_W - 0.3) * Math.cos(CABIN_DOOR_OPEN));
+        const flake = { L: { doorX: 0 }, dl, dr: gap, dt, wz: 0, pos, vel, geo: snowGeo };
+        for (let i = 0; i < CABIN_SNOW; i++) respawnFlake(flake, i, true);
+        s.cabinSnow = flake;
+
+        // ---- top right: the fireplace ----
+        // The wall is the corner's; everything else (the breast, the hearth,
+        // the fire) is set back into it by CABIN_FIRE_BACK, so the hearth
+        // clears the seat beside it. No further: the firebox's back has to
+        // stay in front of the wall's face, or the logs show through it.
+        const fpWall = corner(1, L.fireX);
+        const fp = new T.Group();
+        fp.position.z = -CABIN_FIRE_BACK;
+        fpWall.add(fp);
+        const hw = CABIN_FIRE_W / 2, bw = CABIN_BOX_W / 2, FD = CABIN_FIRE_D;
+        logWall(fpWall, box(CL, TOP - Y0, WT, 0, (Y0 + TOP) / 2, -WT / 2));
+        const stone = (g) => add(fp, G(worldUV(g, STONE_SCALE)), stoneMat, { receive: true });
+        stone(box(hw - bw, TOP - Y0, FD, -(hw + bw) / 2, (Y0 + TOP) / 2, FD / 2));           // left of the opening
+        stone(box(hw - bw, TOP - Y0, FD, (hw + bw) / 2, (Y0 + TOP) / 2, FD / 2));            // right of it
+        stone(box(CABIN_BOX_W, TOP - Y0 - CABIN_BOX_H, FD, 0, (Y0 + CABIN_BOX_H + TOP) / 2, FD / 2));   // above it
+        stone(box(CABIN_FIRE_W + 1, 0.8, CABIN_HEARTH_D, 0, Y0 + 0.4, FD + CABIN_HEARTH_D / 2));                       // the hearth
+        // Mantel: a rough-hewn beam across the breast.
+        // Shallow, because the camera looks down past it into the firebox: a
+        // deep shelf hid half the fire.
+        add(fp, G(box(CABIN_FIRE_W + 2, 1.3, 1.1, 0, Y0 + CABIN_BOX_H + 4.5, FD + 0.45)), trimMat);
+        // Inside the firebox: sooty walls, the back warm with the heat.
+        const sootMat = M(new T.MeshStandardMaterial({ color: 0x120c09, roughness: 1, emissive: 0x2a0d02 }));
+        const back = FD - CABIN_BOX_D;
+        add(fp, G(box(CABIN_BOX_W, CABIN_BOX_H, 0.4, 0, Y0 + CABIN_BOX_H / 2, back)), sootMat);
+        add(fp, G(box(0.4, CABIN_BOX_H, CABIN_BOX_D, -bw + 0.2, Y0 + CABIN_BOX_H / 2, back + CABIN_BOX_D / 2)), sootMat);
+        add(fp, G(box(0.4, CABIN_BOX_H, CABIN_BOX_D, bw - 0.2, Y0 + CABIN_BOX_H / 2, back + CABIN_BOX_D / 2)), sootMat);
+        add(fp, G(box(CABIN_BOX_W, CABIN_BOX_H * 0.12, CABIN_BOX_D, 0, Y0 + CABIN_BOX_H - 0.4, back + CABIN_BOX_D / 2)), sootMat);
+        // Logs on the grate, their undersides glowing.
+        // Thin and grained (the wall's log swatch, darkened): thick plain
+        // cylinders lit by the fire read as planks from up here.
+        const logGeo = G(new T.CylinderGeometry(0.4, 0.46, CABIN_BOX_W * 0.66, 18));
+        const barkMat = M(new T.MeshStandardMaterial({ map: tex.logs, color: 0x6a5040, roughness: 0.95, emissive: 0x3a1002, emissiveIntensity: 0.6 }));
+        s.cabinEmbers = barkMat;
+        for (const [ox, oy, oz, rz, ry] of [[0, 0.6, 1.1, Math.PI / 2, 0.12], [0.3, 0.6, 2.2, Math.PI / 2, -0.1], [-0.2, 1.35, 1.65, Math.PI / 2, 0.35]]) {
+            const lg = new T.Mesh(logGeo, barkMat);
+            lg.rotation.set(0, ry, rz);
+            lg.position.set(ox, Y0 + oy, back + oz);
+            fp.add(lg);
+        }
+        // Flames, each its own quad with its own seed so they do not move in step.
+        const flameGeo = G(new T.PlaneGeometry(1, 1));
+        flameGeo.translate(0, 0.5, 0);             // pivot at the base
+        s.cabinFlames = [];
+        for (const [ox, oz, w, h, seed] of [[-1.6, 1.6, 3.2, 5.0, 1.3], [0.4, 1.9, 3.8, 6.4, 4.7], [2.0, 1.4, 2.8, 4.6, 8.1], [-0.4, 2.4, 2.4, 3.8, 2.9]]) {
+            const mat = M(new T.ShaderMaterial({
+                vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG,
+                uniforms: { uTime: { value: 0 }, uSeed: { value: seed }, uGain: { value: 1.6 } },
+                transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+            }));
+            const fl = new T.Mesh(flameGeo, mat);
+            fl.scale.set(w, h, 1);
+            fl.position.set(ox, Y0 + 1.5, back + oz);
+            fl.renderOrder = 3;
+            fp.add(fl);
+            s.cabinFlames.push(fl);
+        }
+        // The firelight: warm, flickering, and the only light in this corner.
+        // Decay 1 rather than 2, so it is bright on the hearth without burning it
+        // white and still reaches the rug by the table.
+        const fire = new T.PointLight(0xff8a3c, CABIN_FIRE_I, 0, 1);
+        fire.position.set(0, Y0 + 3.2, FD + 0.3);   // just in the firebox's mouth, behind the boots
+        // ...and it throws shadows: it sits low, just out of the firebox, so
+        // the table and the stools cast long shadows away from the hearth,
+        // across the boards and the rug and up the far walls. Its cube map is
+        // six passes, so like the lamp's it is redrawn only when something
+        // that casts has moved (see loop); the flicker is brightness alone.
+        fire.castShadow = true;
+        fire.shadow.mapSize.set(1024, 1024);
+        fire.shadow.camera.near = 0.5;
+        fire.shadow.camera.far = 110;
+        fire.shadow.bias = -0.002;
+        fire.shadow.radius = 3;
+        fire.shadow.autoUpdate = false;
+        fire.shadow.needsUpdate = true;
+        fp.add(fire);
+        s.cabinLight = fire;
+
+        // ---- a pair of old boots, drying on the hearth ----
+        // Lace-up leather with the wool cuff folded down, heels to the fire,
+        // in front of the firebox. ~28cm
+        // long and 22cm tall: a sole, a half-ellipsoid over the toes, a
+        // shaft, lace bars up its front, and the cream cuff at the top.
+        const leatherMat = M(new T.MeshStandardMaterial({ color: 0x7a4b29, roughness: 0.58, metalness: 0 }));
+        const soleMat = M(new T.MeshStandardMaterial({ color: 0x241913, roughness: 0.9 }));
+        const woolMat = M(new T.MeshStandardMaterial({ color: 0xd6c6a4, roughness: 1 }));
+        const laceMat = M(new T.MeshStandardMaterial({ color: 0x2e2117, roughness: 0.8 }));
+        const soleGeo = G(new T.ExtrudeGeometry(roundedRect(T, 0.6, 1.8, 0.55), { depth: 0.24, bevelEnabled: false, curveSegments: 10 }));
+        soleGeo.rotateX(-Math.PI / 2);
+        const toeGeo = G(new T.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2));
+        const shaftGeo = G(new T.CylinderGeometry(0.56, 0.62, 2.3, 18));
+        const cuffGeo = G(new T.CylinderGeometry(0.74, 0.66, 0.62, 18));
+        const rimGeo = G(new T.TorusGeometry(0.72, 0.1, 8, 20));
+        const laceGeo = G(new T.BoxGeometry(0.62, 0.07, 0.08));
+        const boot = (x, z, turn, lean) => {
+            const b = new T.Group();
+            const part = (geo, mat) => { const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; b.add(m); return m; };
+            part(soleGeo, soleMat);
+            const toe = part(toeGeo, leatherMat);
+            toe.scale.set(0.6, 0.78, 1.3);
+            toe.position.set(0, 0.22, 0.45);
+            const shaft = part(shaftGeo, leatherMat);
+            shaft.position.set(0, 0.22 + 1.15, -0.7);
+            const cuff = part(cuffGeo, woolMat);
+            cuff.position.set(0, 0.22 + 2.3 - 0.22, -0.7);
+            const rim = part(rimGeo, woolMat);
+            rim.rotation.x = Math.PI / 2;
+            rim.position.set(0, 0.22 + 2.3 + 0.08, -0.7);
+            for (let i = 0; i < 4; i++) {
+                const l = part(laceGeo, laceMat);
+                l.position.set(0, 0.95 + i * 0.36, -0.14);
+                l.rotation.z = (i & 1 ? 1 : -1) * 0.25;    // criss-crossed
+            }
+            b.position.set(x, Y0 + 0.8, z);
+            b.rotation.set(0, turn, lean);
+            fp.add(b);
+        };
+        // In front of the fire, heels to it and toes out (+z, into the
+        // room), a little splayed, one slumping.
+        boot(-0.85, FD + 1.95, 0.1, 0);
+        boot(0.9, FD + 1.85, -0.14, -0.05);
+
+        // ---- the rug, under the table and the seats ----
+        const rugMat = M(new T.MeshStandardMaterial({ map: tex.rug, transparent: true, roughness: 1, metalness: 0 }));
+        // Turned 45 degrees, square with the door and fireplace walls: those
+        // two cut corners are what set the room's lines, not the back wall.
+        // Its sides face the door, the hearth, the near right and the near
+        // left. Each wall's distance from the table's centre, along that
+        // wall's normal:
+        const R2 = Math.SQRT1_2;
+        const toHearth = R2 * (L.fireX - L.wallZ) - (FD + CABIN_HEARTH_D - CABIN_FIRE_BACK);      // hearth front
+        const toDoor = R2 * (-L.doorX - L.wallZ) - 1.5;              // door trim and drift
+        // ...and the rug is shrunk, keeping its shape, until it clears them:
+        // right up to the hearth (a hair short, so the two never z-fight), a
+        // little floor before the door, and its left and right corners off
+        // the side walls. Its back corner is let run under the back wall,
+        // which hides it: that is what lets it reach toward the door at all.
+        const R = CABIN_RUG;
+        const rk = Math.min(1, (toDoor - 1.5) / R.door, (toHearth - 0.2) / R.hearth,
+            (-xl - 0.6) / ((R.door + R.left) * R2), (xr - 0.6) / ((R.right + R.hearth) * R2));
+        const rug = add(room, G(new T.PlaneGeometry(CABIN_RUG_HW * 2 * rk, CABIN_RUG_HD * 2 * rk)), rugMat, { receive: true });
+        rug.rotation.set(-Math.PI / 2, 0, -Math.PI / 4);
+        // Off centre: u runs toward the near right (+x +z), v toward the hearth (+x -z).
+        const u = (R.right - R.door) / 2 * rk, v = (R.hearth - R.left) / 2 * rk;
+        rug.position.set(R2 * (u + v), Y0 + 0.03, R2 * (u - v));
+
+        s.cabin = room;
+        s.cabinKey = L.key;
+        s.cabinT = s.cabinT || 0;
+        s.cabinAcc = 0;
+        s.scene.add(room);
+        room.updateMatrixWorld(true);
+    }
+
+    // A flake starts either in the air outside (and falls) or in the doorway
+    // (and blows into the room on the draught). `anywhere` scatters the first
+    // batch through their whole paths, so the room does not open on an empty sky.
+    function respawnFlake(f, i, anywhere) {
+        const inside = Math.random() < 0.6;
+        const p = f.pos, v = f.vel, k = i * 3;
+        if (inside) {
+            p[k] = f.dl + Math.random() * (f.dr - f.dl);
+            // Low in the doorway: seen from this high up, a flake a metre
+            // off the floor already projects over the table.
+            p[k + 1] = FLOOR_Y + 1 + Math.random() * 11;
+            p[k + 2] = f.wz - 1 - Math.random() * 2;
+            v[k] = (Math.random() - 0.7) * 1.4;        // drifting away from the door's edge, not through it
+            v[k + 1] = -1.6 - Math.random() * 1.8;
+            v[k + 2] = 2 + Math.random() * 3;          // the draught, into the room
+            if (anywhere) { const t = Math.random() * 2.5; p[k] += v[k] * t; p[k + 2] += v[k + 2] * t; p[k + 1] = Math.max(FLOOR_Y + 0.2, p[k + 1] + v[k + 1] * t); }
+        } else {
+            // Outside, behind the wall: only ever seen through the doorway.
+            p[k] = f.L.doorX + (Math.random() - 0.5) * 30;
+            p[k + 1] = FLOOR_Y + (anywhere ? Math.random() : 1) * 30;
+            p[k + 2] = f.wz - CABIN_WALL_T - 2 - Math.random() * 24;
+            v[k] = 0.3 + Math.random() * 0.6;
+            v[k + 1] = -2 - Math.random() * 2;
+            v[k + 2] = 0;
+        }
+    }
+
+    function stepCabin(s, dt) {
+        if (!s.cabin) return;
+        s.cabinT += dt;
+        s.cabinAcc += dt;
+        if (s.cabinAcc < 1 / CABIN_FPS || document.hidden) return;
+        const step = s.cabinAcc;
+        s.cabinAcc = 0;
+        const t = s.cabinT;
+        // Fire: shader time, a flicker on the light and the embers, flames
+        // turned to face the camera.
+        const flick = 0.82 + 0.1 * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 13.1 + 1.7) + 0.05 * Math.sin(t * 23.7);
+        if (s.cabinLight) s.cabinLight.intensity = CABIN_FIRE_I * flick;
+        if (s.cabinEmbers) s.cabinEmbers.emissiveIntensity = 0.45 + 0.35 * flick;
+        // (They live in the turned fireplace, so the camera's rotation is
+        // taken back out of the fireplace's own.)
+        const q = s.cabinQ || (s.cabinQ = new window.THREE.Quaternion());
+        for (const fl of s.cabinFlames || []) {
+            fl.material.uniforms.uTime.value = t;
+            fl.parent.getWorldQuaternion(q);
+            fl.quaternion.copy(q.invert().multiply(s.camera.quaternion));
+        }
+        // Snow: drift, sway, and settle (respawn) on reaching the floor, the far
+        // side of the rug, or the wall from inside.
+        const f = s.cabinSnow;
+        if (f) {
+            const p = f.pos, v = f.vel;
+            for (let i = 0; i < CABIN_SNOW; i++) {
+                const k = i * 3;
+                p[k] += (v[k] + Math.sin(t * 1.7 + i) * 0.6) * step;
+                p[k + 1] += v[k + 1] * step;
+                p[k + 2] += v[k + 2] * step;
+                v[k + 2] *= 1 - 0.25 * step;          // the draught dies away into the room
+                // Indoors they settle within ~1.5m of the door (where the drift
+                // is); outdoors, on the snow, or at the wall.
+                const outside = p[k + 2] < f.wz - CABIN_WALL_T;
+                if (p[k + 1] < FLOOR_Y + 0.1 || p[k + 2] > f.wz + 18 ||
+                    (outside && v[k + 2] === 0 && p[k + 2] > f.wz - CABIN_WALL_T - 1)) respawnFlake(f, i, false);
+            }
+            f.geo.attributes.position.needsUpdate = true;
+        }
+        s.needsRender = Math.max(s.needsRender, 1);
+    }
+
 
     // One mid-century stool: a round black seat on four splayed, tapered wood
     // legs. Built once and cloned per seat — clone() shares geometry and
@@ -1163,11 +1978,209 @@
         return chair;
     }
 
+    // ---------- the lodge chair's fabrics ----------
+    // All three are woven, so each gets a fine horizontal/vertical weave
+    // shimmer on top of its pattern; without it they read as printed card.
+    function weave(ctx, N, amount) {
+        const img = ctx.getImageData(0, 0, N, N);
+        const n = makeNoise(64);
+        for (let y = 0; y < N; y++) {
+            for (let x = 0; x < N; x++) {
+                const w = ((x + y) & 1 ? 1 : -1) * 0.5 + (n(x / N, y / N) - 0.5);
+                const k = 1 + w * amount;
+                const i = (y * N + x) * 4;
+                img.data[i] = Math.min(255, img.data[i] * k);
+                img.data[i + 1] = Math.min(255, img.data[i + 1] * k);
+                img.data[i + 2] = Math.min(255, img.data[i + 2] * k);
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+    }
+
+    // The seat cushion: a kilim of vertical bands — cream, charcoal, brown,
+    // with chains of small diamonds and rows of ticks in the cream ones.
+    // Seamless left to right (the bands divide the tile) and top to bottom
+    // (every motif repeats a whole number of times down it).
+    function kilimCanvas() {
+        const N = 256;
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = N;
+        const ctx = cv.getContext("2d");
+        const CREAM = "#d8ccb2", DARK = "#2c2826", BROWN = "#5e4330", TAN = "#9c8262";
+        // [width, ground, motif]
+        const bands = [
+            [26, CREAM, "diamonds"], [6, DARK, ""], [10, TAN, ""], [6, DARK, ""],
+            [22, CREAM, "ticks"], [12, BROWN, ""], [22, CREAM, "triangles"], [6, DARK, ""],
+            [10, CREAM, ""], [14, DARK, "dots"], [10, CREAM, ""], [6, DARK, ""],
+            [22, CREAM, "diamonds"], [12, BROWN, ""], [22, CREAM, "ticks"], [6, DARK, ""],
+            [10, TAN, ""], [6, DARK, ""], [28, CREAM, "triangles"],
+        ];
+        let x = 0;
+        for (const [w, ground, motif] of bands) {
+            ctx.fillStyle = ground;
+            ctx.fillRect(x, 0, w, N);
+            const cx = x + w / 2;
+            ctx.fillStyle = DARK;
+            if (motif === "diamonds") {
+                for (let y = 0; y < N; y += 16) {
+                    ctx.beginPath();
+                    ctx.moveTo(cx, y); ctx.lineTo(cx + w * 0.32, y + 8); ctx.lineTo(cx, y + 16); ctx.lineTo(cx - w * 0.32, y + 8);
+                    ctx.fill();
+                }
+            } else if (motif === "ticks") {
+                for (let y = 0; y < N; y += 8) ctx.fillRect(cx - w * 0.3, y + 2, w * 0.6, 3);
+            } else if (motif === "triangles") {
+                for (let y = 0; y < N; y += 16) {
+                    ctx.beginPath();
+                    ctx.moveTo(cx - w * 0.35, y + 14); ctx.lineTo(cx, y + 2); ctx.lineTo(cx + w * 0.35, y + 14);
+                    ctx.fill();
+                }
+            } else if (motif === "dots") {
+                ctx.fillStyle = CREAM;
+                for (let y = 0; y < N; y += 8) ctx.fillRect(cx - 2, y + 2, 4, 4);
+            }
+            x += w;
+        }
+        ctx.fillStyle = CREAM;            // whatever the bands leave at the edge
+        ctx.fillRect(x, 0, N - x, N);
+        weave(ctx, N, 0.16);
+        return cv;
+    }
+
+    // The back cushion: charcoal, with a cream column down the middle whose
+    // edges step in and out in a sawtooth, and a spine of small triangles
+    // inside it. Drawn once across the whole cushion, not tiled.
+    function lodgeBackCanvas() {
+        const N = 256;
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = N;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#3b3633";
+        ctx.fillRect(0, 0, N, N);
+        const C = N / 2, P = 32;
+        for (let y = 0; y < N; y++) {
+            const t = (y % P) / P;
+            const half = 22 + 46 * (t < 0.5 ? t * 2 : 2 - t * 2);   // a sawtooth edge
+            ctx.fillStyle = "#a9987c";
+            ctx.fillRect(C - half, y, half * 2, 1);
+            ctx.fillStyle = "#3b3633";                               // a dark line inside it
+            ctx.fillRect(C - half + 7, y, 3, 1);
+            ctx.fillRect(C + half - 10, y, 3, 1);
+        }
+        for (let y = 0; y < N; y += 16) {
+            ctx.fillStyle = (y / 16) & 1 ? "#e6dcc6" : "#5a4636";
+            ctx.beginPath();
+            ctx.moveTo(C - 10, y + 15); ctx.lineTo(C, y + 1); ctx.lineTo(C + 10, y + 15);
+            ctx.fill();
+        }
+        weave(ctx, N, 0.22);
+        return cv;
+    }
+
+    // The lumbar pillow: oatmeal, with charcoal stripes of a few widths.
+    function pillowCanvas() {
+        const N = 128;
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = N;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#c9b994";
+        ctx.fillRect(0, 0, N, N);
+        ctx.fillStyle = "#3a332c";
+        for (const [x, w] of [[10, 3], [18, 8], [30, 3], [60, 5], [70, 2], [96, 3], [104, 8], [116, 3]]) ctx.fillRect(x, 0, w, N);
+        weave(ctx, N, 0.3);
+        return cv;
+    }
+
+    // One lodge armchair, facing -Z (the table), like the folding chair.
+    function buildLodgeTemplate(T, s) {
+        const geos = s.lodgeGeos = [];
+        const tex = (cv, repeat, colour = true) => {
+            const t = new T.CanvasTexture(cv);
+            if (colour) t.colorSpace = T.SRGBColorSpace;
+            t.anisotropy = 4;
+            if (repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(repeat, repeat); }
+            return t;
+        };
+        // Pad UVs are raw world units (ExtrudeGeometry), so a repeat is tiles
+        // per unit, and the back's single motif is stretched across it by
+        // repeat + offset instead.
+        const backTex = tex(lodgeBackCanvas(), 0);
+        backTex.repeat.set(1 / (2 * (LODGE_HW - LODGE_SIDE_T)), 1 / (2 * LODGE_BACK_HH));
+        backTex.offset.set(0.5, 0.5);
+        s.lodgeTex = [tex(woodCanvas(256), 0), tex(kilimCanvas(), 0.42), backTex, tex(pillowCanvas(), 0.55)];
+        const [woodTex, kilimTex, , pillowTex] = s.lodgeTex;
+        woodTex.wrapS = woodTex.wrapT = T.RepeatWrapping;
+        const cloth = { roughness: 0.92, metalness: 0, normalMap: s.chairWeave || (s.chairWeave = fabricNormalTexture(T)) };
+        s.lodgeMats = [
+            new T.MeshStandardMaterial({ map: woodTex, color: LODGE_COL_WOOD, roughness: 0.78 }),
+            new T.MeshStandardMaterial(Object.assign({ map: kilimTex }, cloth)),
+            new T.MeshStandardMaterial(Object.assign({ map: backTex }, cloth)),
+            new T.MeshStandardMaterial(Object.assign({ map: pillowTex }, cloth)),
+            new T.MeshStandardMaterial(Object.assign({ color: 0x2e2a28 }, cloth)),   // cushion sides
+        ];
+        const [woodMat, kilimMat, backMat, pillowMat, sideMat] = s.lodgeMats;
+
+        const chair = new T.Group();
+        const mesh = (geo, mat) => {
+            geos.push(geo);
+            const m = new T.Mesh(geo, mat);
+            m.castShadow = true;
+            m.receiveShadow = true;
+            chair.add(m);
+            return m;
+        };
+        // World-scaled UVs keep the planks one width across every piece.
+        const plank = (w, h, d, cx, cy, cz) => {
+            const g = new T.BoxGeometry(w, h, d);
+            g.translate(cx, cy, cz);
+            return mesh(worldUV(g, LODGE_WOOD_SCALE * 4), woodMat);
+        };
+        const F = LODGE_FRONT, B = LODGE_BACK, HW = LODGE_HW, Y0 = FLOOR_Y;
+        const deck = LODGE_SEAT_TOP - LODGE_CUSH_H;      // the cushion sits on this
+        const armUnder = LODGE_ARM_TOP - LODGE_ARM_T;
+        const inner = HW - LODGE_SIDE_T;                 // inside face of the sides
+
+        for (const sx of [-1, 1]) {
+            const px = sx * (HW - LODGE_POST / 2);
+            plank(LODGE_POST, armUnder - Y0, LODGE_POST, px, (Y0 + armUnder) / 2, F + LODGE_POST / 2);   // front post
+            plank(LODGE_POST, armUnder - Y0, LODGE_POST, px, (Y0 + armUnder) / 2, B - LODGE_POST / 2);   // back post
+            plank(LODGE_SIDE_T, armUnder - Y0 - 0.5, B - F - 2 * LODGE_POST,
+                sx * (HW - LODGE_SIDE_T / 2), (Y0 + 0.5 + armUnder) / 2, (F + B) / 2);              // planked side, off the floor
+            plank(LODGE_ARM_W, LODGE_ARM_T, B - F + 0.4,
+                sx * (HW - LODGE_ARM_W / 2 + 0.15), LODGE_ARM_TOP - LODGE_ARM_T / 2, (F + B) / 2 - 0.2); // the broad arm
+        }
+        // The base: a deep apron under the cushion, set back from the posts' faces.
+        plank(inner * 2, deck - (Y0 + 0.6), B - F - 0.3, 0, (deck + Y0 + 0.6) / 2, (F + B) / 2 + 0.15);
+        // The back's frame, behind the cushion, up to just over the arms.
+        plank(inner * 2, LODGE_ARM_TOP + 0.5 - deck, 0.55, 0, (LODGE_ARM_TOP + 0.5 + deck) / 2, B - 0.275);
+
+        // Seat cushion, printed all over, darker under its sides.
+        const seatGeo = padGeometry(T, inner - 0.05, (B - F - 1.1) / 2, 0.3, LODGE_CUSH_H, 1);
+        const seat = mesh(seatGeo, [kilimMat, kilimMat]);
+        seat.rotation.x = -Math.PI / 2;
+        seat.position.set(0, deck + LODGE_CUSH_H / 2, F + (B - F - 1.1) / 2 + 0.1);
+
+        // Back cushion, its print toward the table (-Z), leaning back.
+        const backGeo = padGeometry(T, inner - 0.05, LODGE_BACK_HH, 0.9, LODGE_BACK_T, -1);
+        const back = mesh(backGeo, [backMat, sideMat]);
+        back.rotation.x = LODGE_BACK_LEAN;
+        back.position.set(0, deck + LODGE_BACK_HH + 0.1, B - 0.55 - LODGE_BACK_T / 2 - 0.2);
+
+        // Lumbar pillow, propped against the back on the seat.
+        const pillowGeo = padGeometry(T, 1.3, 0.55, 0.42, 0.55, -1);
+        const pillow = mesh(pillowGeo, [pillowMat, pillowMat]);
+        pillow.rotation.x = LODGE_BACK_LEAN + 0.1;
+        pillow.position.set(0.2, LODGE_SEAT_TOP + 0.55, back.position.z - LODGE_BACK_T / 2 - 0.35);
+        pillow.rotation.z = -0.05;
+
+        return chair;
+    }
+
     function seatTemplate(T, s) {
         s.seatTemplates = s.seatTemplates || {};
         if (!s.seatTemplates[seatStyle]) {
-            s.seatTemplates[seatStyle] = seatStyle === "chair"
-                ? buildChairTemplate(T, s) : buildStoolTemplate(T, s);
+            s.seatTemplates[seatStyle] = seatStyle === "chair" ? buildChairTemplate(T, s)
+                : seatStyle === "lodge" ? buildLodgeTemplate(T, s) : buildStoolTemplate(T, s);
         }
         return s.seatTemplates[seatStyle];
     }
@@ -1180,7 +2193,7 @@
             s.scene.remove(s.seats);
             s.seats = null;
         }
-        if (seatStyle !== "stool" && seatStyle !== "chair") {
+        if (!SEAT_KINDS.includes(seatStyle)) {
             // Geometry and materials are kept: toggling is common and rebuilding
             // nine of anything per flick is wasted work. dispose() frees them.
             s.needsRender = Math.max(s.needsRender || 0, 2);
@@ -1192,7 +2205,57 @@
         s.seats = group;
         s.scene.add(group);
         placeSeats(s);
+        showTakenSeats(s);
         s.needsRender = Math.max(s.needsRender || 0, 2);
+    }
+
+    // Which of SEATS_ART has a player on it, read off ui2's seats: an empty
+    // seat is a player tile with an .iogc-EmptySeat ("Sit here") over the
+    // same box, a taken one is a tile alone. Matched by whose box holds the
+    // avatar point, so it needs no seat numbering.
+    function takenSeats() {
+        const el = tableEl();
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        if (!r.width) return null;
+        const scale = r.width / ART_W;
+        const boxes = (sel) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((b) => b.width);
+        const tiles = boxes("#GGame .iogc-PlayerPanel-tile"), empties = boxes("#GGame .iogc-EmptySeat");
+        const holds = (b, x, y) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+        return SEATS_ART.map(([ax, ay]) => {
+            const x = r.left + ax * scale, y = r.top + ay * scale;
+            return tiles.some((b) => holds(b, x, y)) && !empties.some((b) => holds(b, x, y));
+        });
+    }
+
+    // Show or hide each seat to match; cheap enough for a few times a second,
+    // and it touches the scene only when a seat is taken or left.
+    function showTakenSeats(s) {
+        if (!s.seats) return;
+        const taken = seatsTakenOnly ? takenSeats() : null;
+        let changed = false;
+        s.seats.children.forEach((seat, i) => {
+            const on = !taken || !!taken[i];
+            if (seat.visible !== on) { seat.visible = on; changed = true; }
+        });
+        if (changed) {
+            s.shadowDirty = true;
+            s.needsRender = Math.max(s.needsRender || 0, 2);
+        }
+    }
+
+    function setSeatsTakenOnly(on) {
+        seatsTakenOnly = !!on;
+        if (session) showTakenSeats(session);
+    }
+
+    // The thin wall between the sunken felt and the rail.
+    function setRimColor(hex) {
+        rimColorHex = typeof hex === "string" ? hex : "";
+        if (session && session.wallMat) {
+            session.wallMat.color.set(rimColorHex || COL_FELT_EDGE);
+            session.needsRender = Math.max(session.needsRender, 2);
+        }
     }
 
     // Put each stool/chair where its SEAT lands on the seat's avatar.
@@ -1281,7 +2344,7 @@
 
     // "" / unknown -> no furniture, as before.
     function setSeats(style) {
-        seatStyle = (style === "stool" || style === "chair") ? style : "";
+        seatStyle = SEAT_KINDS.includes(style) ? style : "";
         if (session) applySeats(session);
     }
 
@@ -2805,6 +3868,11 @@
         overhead.shadow.camera.far = 60;
         overhead.shadow.bias = -0.0015;
         overhead.castShadow = false;
+        // Like the key's: only re-rendered when something moved. It is six
+        // passes, and the cabin's fire and snow redraw the scene 30 times a
+        // second without moving anything that casts.
+        overhead.shadow.autoUpdate = false;
+        overhead.shadow.needsUpdate = true;
         s.overhead = overhead;
         s.scene.add(overhead);
 
@@ -2877,7 +3945,7 @@
             depth: FELT_DROP + 0.05, bevelEnabled: false, curveSegments: 40,
         });
         normalizeUV(s.wallGeo);
-        s.wallMat = new T.MeshStandardMaterial({ color: COL_FELT_EDGE, roughness: 0.85 });
+        s.wallMat = new T.MeshStandardMaterial({ color: rimColorHex || COL_FELT_EDGE, roughness: 0.85 });
         const wall = new T.Mesh(s.wallGeo, s.wallMat);
         wall.rotation.x = -Math.PI / 2;
         wall.position.y = -FELT_DROP;
@@ -2992,8 +4060,29 @@
             applyBackdrop(s);
         }
         stepActors(s, dt);
+        // Players come and go: with seats only where taken, look twice a second.
+        if (seatsTakenOnly && t - (s.seatCheckT || 0) > 500) {
+            s.seatCheckT = t;
+            showTakenSeats(s);
+        }
+        // The cabin is laid out against the table's size: rebuild it when that
+        // changes (or once the table has a size at all).
+        if (backdropStyle === "cabin" && s.floor && (r || !s.cabin)) {
+            const el = tableEl(), rr = el && el.getBoundingClientRect();
+            if (rr && rr.width && Math.round(rr.width) + "x" + Math.round(rr.height) !== s.cabinKey) {
+                buildCabin(s);
+                s.shadowDirty = true;
+                s.needsRender = Math.max(s.needsRender, 2);
+            }
+        }
+        stepCabin(s, dt);
         if (s.needsRender > 0) {
-            if (s.shadowDirty && s.key) { s.key.shadow.needsUpdate = true; s.shadowDirty = false; }
+            if (s.shadowDirty && s.key) {
+                s.key.shadow.needsUpdate = true;
+                if (s.overhead) s.overhead.shadow.needsUpdate = true;
+                if (s.cabinLight) s.cabinLight.shadow.needsUpdate = true;
+                s.shadowDirty = false;
+            }
             s.renderer.render(s.scene, s.camera);
             s.needsRender--;
         }
@@ -3061,12 +4150,17 @@
         for (const a of (s.actors || []).slice()) removeActor(s, a);
         [s.feltGeo, s.railGeo, s.wallGeo, s.logoGeo, s.floorGeo,
             s.stoolSeatGeo, s.stoolLegGeo, s.stoolStretchGeo]
-            .concat(s.chairGeos || []).forEach((g) => g && g.dispose());
+            .concat(s.chairGeos || [], s.lodgeGeos || []).forEach((g) => g && g.dispose());
+        for (const m of s.lodgeMats || []) m.dispose();
+        for (const t of s.lodgeTex || []) t.dispose();
         [s.feltMat, s.railMat, s.wallMat, s.logoMat, s.floorMat,
             s.stoolSeatMat, s.stoolWoodMat,
             s.chairPadMat, s.chairPrintMat, s.chairTubeMat,
             ].forEach((m) => m && m.dispose());
         if (s.floorMat && s.floorMat.map) s.floorMat.map.dispose();
+        if (s.scene) disposeCabin(s);
+        for (const k in (s.cabinTex || {})) { try { s.cabinTex[k].dispose(); } catch (e) {} }
+        s.cabinTex = null;
         if (s.chairWeave) s.chairWeave.dispose();
         if (s.chairPrint) s.chairPrint.dispose();
         if (s.feltNormal) s.feltNormal.dispose();
@@ -3102,7 +4196,7 @@
 
     function disable() { if (session) dispose(session); }
 
-    window.GPE_TABLE3D = { enable, disable, setHost, setTexZoom, setTexDepth, setFeltColor, setLeatherColor, setLogoOpacity, setSurroundColor, setBackdrop, setSeats, projectAbove, feltMaskParams, setKeyLight, keyLight: () => KEY_POS.slice(),
+    window.GPE_TABLE3D = { enable, disable, setHost, setTexZoom, setTexDepth, setFeltColor, setLeatherColor, setLogoOpacity, setSurroundColor, setBackdrop, setSeats, setSeatsTakenOnly, setRimColor, projectAbove, feltMaskParams, setKeyLight, keyLight: () => KEY_POS.slice(),
         setFillLight, fillLight: () => FILL_POS.slice(), setLightLevels, lightLevels,
         addActor, touchShadows, parkChip, dealCard, setElevation, elevation, setChipRound, parkStackPlate, feltFit, feltHas, parkCardBack,
         // Page space <-> felt space, for anything drawing into this scene.

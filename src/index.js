@@ -8,6 +8,8 @@ import { createHandTracker } from "./hand.js";
 import { startHandSummary } from "./features/handSummary.js";
 import { startBetReadout } from "./features/betReadout.js";
 import { startQuickChat } from "./features/quickChat.js";
+import { startChatLinks } from "./features/chatLinks.js";
+import { startMute } from "./features/mute.js";
 import { startBetButtons } from "./features/betButtons.js";
 import { startShareHand } from "./features/shareHand.js";
 import { startInteractions } from "./features/interactions.js";
@@ -20,6 +22,7 @@ import { createPeople } from "./lib/people.js";
 import { createToolsDoc } from "./lib/toolsDoc.js";
 import { startPlayerStats } from "./features/playerStats.js";
 import { startToolsUsers } from "./features/toolsUsers.js";
+import { logIncoming } from "./lib/wire.js";
 import { openTable3dEditor, openLookEditor } from "./editors.js";
 import { createPrefs } from "./lib/prefs.js";
 import { createLook } from "./lib/look.js";
@@ -84,19 +87,23 @@ export default {
         // Who else runs the tools. Always on the wire, so others can find us;
         // its switch (toolsUsers) only hides the smileys.
         offs.push(startToolsUsers(ctx));
+        offs.push(logIncoming(ctx));
 
         offs.push(toggled(ctx, "handSummary", (c) => startHandSummary(c, tracker)));
         offs.push(toggled(ctx, "betReadout", (c) => startBetReadout(c, tracker, prefs, editors)));
-        // Share first: it sits ahead of the quick-chat buttons in the chat bar.
         offs.push(toggled(ctx, "shareHand", (c) => startShareHand(c, tracker)));
         offs.push(toggled(ctx, "quickChat", (c) => startQuickChat(c, tracker, prefs, editors, people)));
+        offs.push(toggled(ctx, "chatLinks", () => startChatLinks()));
+        offs.push(toggled(ctx, "mute", (c) => startMute(c, editors)));
         offs.push(toggled(ctx, "playerNotes", (c) => startPlayerNotes(c, people)));
         offs.push(toggled(ctx, "betButtons", (c) => startBetButtons(c, prefs, editors)));
         // Celebrations ride the same wire as throws, so they live under its switch.
         offs.push(toggled(ctx, "interactions", (c) => startInteractions(c, tracker, editors)));
         offs.push(toggled(ctx, "hotkeys", (c) => startHotkeys(c, prefs)));
         offs.push(toggled(ctx, "cardStyle", (c) => startCardStyle(c, prefs, editors)));
-        offs.push(toggled(ctx, "seatStyle", () => startSeatStyle()));
+        // The seat and frame styling is part of the look, always on (it was
+        // the "Table style" switch).
+        offs.push(startSeatStyle());
         // The 3D cards wear the chosen back when Card style is on.
         const backStyle = () => (ctx.settings.get("cardStyle") !== false ? cardBackStyle(prefs) : "");
         offs.push(toggled(ctx, "table3d", (c) => startTable3d(c, look, backStyle)));

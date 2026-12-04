@@ -10,24 +10,27 @@
 export const LOOK_DEFAULTS = {
     feltColor: "#2f6360", feltZoom: 0.5, feltDepth: 0,
     leatherColor: "#1d1a16", leatherZoom: 10, leatherDepth: 0.1,
+    rimColor: "",         // "" = a darker shade of the felt, as before
     logoOpacity: 0.2,
     bgColor: "",          // "" = ui2's own table-area colour
-    backdrop: "",         // "" = no floor; grain, glow, carpet, clover, deco, wood
-    seats: "",            // "" = none; stool, chair
+    backdrop: "cabin",    // "" = no floor; grain, glow, carpet, clover, deco, wood, cabin
+    seats: "lodge",       // "" = none; stool, chair, lodge
+    seatsTakenOnly: false, // a seat only where a player sits
     elev: 64,             // camera, degrees above the felt
     cards3d: true,        // board cards as slabs on the felt
     dealAnim: true,       // ...flying in and turning over as they are dealt
     seatCards3d: true,    // other players' face-down cards lying on the felt
-    cardThick: 5,         // a card's thickness, CSS px (2 barely reads as 3D at ui2's size)
+    cardThick: 12,        // a card's thickness, CSS px (2 barely reads as 3D at ui2's size)
     chips3d: true,        // bets and pot as discs
     chipDrop: true,       // bets fall in, with a clink
-    chipDiam: 26, chipThick: 4, chipRound: 0.5,
+    chipDiam: 26, chipThick: 4, chipRound: 0.8,
     key: { x: -6, y: 15, z: 11 },
     fill: { x: 8, y: 9, z: -6 },
     levels: { key: 1, fill: 1, ambient: 1, lamp: 1 },
 };
-export const BACKDROPS = ["grain", "glow", "carpet", "clover", "deco", "wood"];
-export const SEAT_STYLES = ["stool", "chair"];
+export const BACKDROPS = ["grain", "glow", "carpet", "clover", "deco", "wood", "cabin"];
+export const SEAT_STYLES = ["stool", "chair", "lodge"];
+export const SEAT_LABELS = { stool: "stools", chair: "folding chairs", lodge: "lodge chairs" };
 // The table area behind ui2's felt; "auto" background is this.
 export const UI2_SURROUND = "#16303a";
 
@@ -79,6 +82,8 @@ export function createLook(prefs) {
             tryCall(() => t3d.setSurroundColor(L.bgColor || UI2_SURROUND));
             tryCall(() => t3d.setBackdrop(L.backdrop));
             tryCall(() => t3d.setSeats(L.seats));
+            tryCall(() => t3d.setSeatsTakenOnly(L.seatsTakenOnly));
+            tryCall(() => t3d.setRimColor(L.rimColor));
             tryCall(() => t3d.setChipRound(L.chipRound));
             if (t3d.elevation && t3d.elevation() !== L.elev) tryCall(() => t3d.setElevation(L.elev));
         }

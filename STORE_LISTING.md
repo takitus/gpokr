@@ -9,8 +9,9 @@ in a couple of minutes.
 
 GPokr Tools improves the poker table on gpokr.com for the signed-in player: a
 hand summary, bets by street, per-player statistics, nicknames and notes, custom
-bet buttons, quick-chat buttons, hand sharing, cosmetic table interactions, a
-marker on other players who use the extension, and card and table styling. It runs only on gpokr.com and does nothing on any other
+bet buttons, quick-chat buttons, clickable chat links, a shortcut to gpokr's
+own per-player mute, hand sharing, cosmetic table interactions, a marker on
+other players who use the extension, and card and table styling. It runs only on gpokr.com and does nothing on any other
 site.
 
 ## Permission justification — `storage`
@@ -50,7 +51,8 @@ and no ads. Its only network activity is:
 
 1. Actions the user takes, sent through gpokr's own game client (the same calls
    the site's buttons make): a chat line, a cosmetic interaction (thrown prop or
-   celebration), or a shared hand.
+   celebration), a shared hand, or muting/unmuting a player (gpokr's own mute,
+   the call its profile menu makes).
 2. Presence notes on the same interaction channel, so extension users at a
    table can mark each other (`src/features/toolsUsers.js`): when the user sits
    down, a `gpt.who` / `gpt.hi` carrying only the extension's version, and at

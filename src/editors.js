@@ -5,7 +5,7 @@
  * table's team decides them. */
 
 import { openPanel, sliderRow, colorRow, choiceRow, checkRow, section, hint, button } from "./lib/panel.js";
-import { LOOK_DEFAULTS, BACKDROPS, SEAT_STYLES } from "./lib/look.js";
+import { LOOK_DEFAULTS, BACKDROPS, SEAT_STYLES, SEAT_LABELS } from "./lib/look.js";
 
 const pct = (n) => Math.round(n * 100) + "%";
 const px = (n) => n.toFixed(1) + "px";
@@ -37,19 +37,24 @@ export function openTable3dEditor(ctx, look) {
                 lookSlider(look, "feltZoom", "felt zoom", zoom, reg),
                 lookSlider(look, "feltDepth", "felt depth", depth, reg),
                 color("leatherColor", "leather colour"),
+                color("rimColor", "rim colour", { auto: true, autoHint: "a darker shade of the felt", fallback: "#213f40" }),
                 lookSlider(look, "leatherZoom", "leather zoom", zoom, reg),
                 lookSlider(look, "leatherDepth", "leather depth", depth, reg),
                 lookSlider(look, "logoOpacity", "logo opacity", { min: 0, max: 1, step: 0.05, fmt: pct }, reg),
                 color("bgColor", "background", { auto: true, autoHint: "match ui2's table area", fallback: "#16303a" }),
                 choiceRow("floor", [["", "none"]].concat(BACKDROPS.map((b) => [b, b])),
                     { get: () => look.get().backdrop, set: (v) => look.save({ backdrop: v }) }, reg),
-                choiceRow("seats", [["", "none"], ...SEAT_STYLES.map((s) => [s, s + "s"])],
+                choiceRow("seats", [["", "none"], ...SEAT_STYLES.map((s) => [s, SEAT_LABELS[s]])],
                     { get: () => look.get().seats, set: (v) => look.save({ seats: v }) }, reg),
+                checkRow("only where someone sits", {
+                    get: () => look.get().seatsTakenOnly, set: (v) => look.save({ seatsTakenOnly: v }),
+                    hint: "a seat only at the places with a player in them; empty places are bare floor",
+                }, reg),
                 hint("Zoom = feature size. Depth = relief strength. Floor = a generated surface under the " +
                     "table, which also catches its shadow. Updates live; needs \"3D table and chips\" on."),
                 button("Reset to defaults", () => {
                     look.reset(["feltColor", "feltZoom", "feltDepth", "leatherColor", "leatherZoom",
-                        "leatherDepth", "logoOpacity", "bgColor", "backdrop", "seats"]);
+                        "leatherDepth", "rimColor", "logoOpacity", "bgColor", "backdrop", "seats", "seatsTakenOnly"]);
                     body.closest(".gpt-panel")._refresh();
                 }, "gpt-wide-btn"),
             );

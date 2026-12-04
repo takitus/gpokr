@@ -35,7 +35,8 @@
     //         projection rather than the model's units (see normalize)
     // motion  a key in MOTIONS below; several objects share one
     // sound   a file under /gpokr2/sound/ that content.js plays on IMPACT, or
-    //         omitted for silence. Per object, not per motion: a bone landing
+    //         omitted for silence. hitAsset is the same from our own
+    //         assets/audio/ (name without .mp3). Per object, not per motion: a bone landing
     //         should not clatter like a chip.
     // launchSound  the same, played as the object LEAVES — the throw's two moments
     //         are separately voiced, and either may be omitted.
@@ -107,6 +108,17 @@
             settleFlat: { face: [0, 1, 0], long: [1, 0, 0] },
         },
         bone:   { model: "bone.glb",   height: 58, motion: "throw", maxLive: 8, glyph: "🦴", label: "bone",   cooldownMs: 2000, sound: "check", launchSound: "fold" },
+        // A wrapped present: a small square box with a ribbon round it and a bow
+        // on top. Built in code (buildPresent) rather than shipped as a .glb, so
+        // `build` stands in for `model`. Thrown like the nuts; a little bigger,
+        // since a box's bounding sphere is mostly corners.
+        present: {
+            build: buildPresent, dress: wrapPresent, height: 64, motion: "throw", maxLive: 6,
+            // On impact, our own sound rather than the site's: something glass
+            // inside it, crunching (assets/audio/present.mp3).
+            glyph: "🎁", label: "present", cooldownMs: 2000, hitAsset: "present", launchSound: "fold",
+            settleFlat: { face: [0, 1, 0], long: [1, 0, 0] },   // lands bow up
+        },
         // A life ring, lobbed over a player who is going down with the ship. No
         // pose keys on purpose: MOTIONS.ring builds its own three-group rig so it
         // can drive the lean, the roll and the spin about the ring's own axis
@@ -134,10 +146,275 @@
             glyph: "🛟", label: "life ring",
             sound: "check", launchSound: "fold",
         },
+        // A snowball: lobbed at a player's face, where it bursts into flying
+        // clumps and leaves a little drift of snow along the bottom of their
+        // avatar for a few seconds (MOTIONS.splat). Built in code.
+        snowball: {
+            build: buildSnowball, height: 30,
+            motion: "splat", maxLive: 6,
+            glyph: "❄️", label: "snowball", cooldownMs: 2000,
+            sound: "check", launchSound: "fold",
+        },
+        // A penguin that belly-slides round the rail to the target, bonks them,
+        // gets up and waddles (MOTIONS.railslide). Built in code. On the wire
+        // it is "gpqc.penguin", the Quick Chat HUD extension's own penguin.
+        penguin: {
+            build: buildPenguin, height: 46,
+            motion: "railslide", maxLive: 3,
+            glyph: "🐧", label: "penguin", cooldownMs: 2000,
+            sound: "check", launchSound: "fold",
+            cueAsset: "penguin",       // its honk, once it is on its feet
+        },
+        // A Christmas wreath, dropped over a player the way the life ring is
+        // (MOTIONS.ring): built in code (buildWreath), lying flat with its axis
+        // up +Y like float.glb, and sized the same way, by its outer width.
+        // There is no wreath emoji; the tree stands in for it in the menu.
+        wreath: {
+            build: buildWreath, height: 96,
+            motion: "ring", maxLive: 3,
+            restAngle: 0,              // settles with the bow at the front
+            glyph: "🎄", label: "wreath",
+            hitAsset: "sleighbells", launchSound: "fold",   // jingles as it lands
+        },
     };
-    const ORDER = ["beer", "flower", "glove", "acorn", "peanut", "cashew", "bone", "float"];
+    const ORDER = ["beer", "flower", "glove", "acorn", "peanut", "cashew", "bone", "present", "snowball", "penguin", "float", "wreath"];
 
     const MODEL_DIR = "assets/models/";
+
+    // The present: a cube in wrapping paper with a faint pattern of small
+    // stars, a ribbon both ways round it, and a bow of two loops, a knot and
+    // two tails on top. One unit across; normalize() sizes it. The paper is
+    // picked at random per throw (see instance): red or green with gold
+    // stars and a gold ribbon, or white with red stars and a red ribbon.
+    const PRESENT_PAPERS = [
+        { paper: "#b3141e", star: "rgba(255,214,110,.55)", ribbon: 0xe8b93a },
+        { paper: "#1f6b34", star: "rgba(255,214,110,.55)", ribbon: 0xe8b93a },
+        { paper: "#f1ede4", star: "rgba(190,30,40,.5)", ribbon: 0xc0202a },
+    ];
+    const presentMaps = [];
+    function presentPaper(T, i) {
+        if (presentMaps[i]) return presentMaps[i];
+        const P = PRESENT_PAPERS[i];
+        const N = 128;
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = N;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = P.paper;
+        ctx.fillRect(0, 0, N, N);
+        ctx.fillStyle = P.star;
+        for (let y = 0; y < 4; y++) {
+            for (let x = 0; x < 4; x++) {
+                const cx = (x + (y % 2) * 0.5 + 0.25) * N / 4, cy = (y + 0.5) * N / 4;
+                ctx.beginPath();
+                for (let k = 0; k < 10; k++) {
+                    const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 2.4 : 6;
+                    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+                }
+                ctx.fill();
+            }
+        }
+        const t = new T.CanvasTexture(cv);
+        t.colorSpace = T.SRGBColorSpace;
+        return (presentMaps[i] = t);
+    }
+    // Dress a fresh present (its materials are already its own clones).
+    function wrapPresent(T, copy) {
+        const i = Math.floor(Math.random() * PRESENT_PAPERS.length);
+        copy.traverse((n) => {
+            if (!n.material) return;
+            if (n.userData.gpePaper) n.material.map = presentPaper(T, i);
+            else if (n.userData.gpeRibbon) n.material.color.setHex(PRESENT_PAPERS[i].ribbon);
+        });
+    }
+    // A Christmas wreath, for the life ring's animation: lying flat in the
+    // XZ plane with its axis up +Y, as float.glb is, so MOTIONS.ring spins it
+    // about its own axis and lays it over the portrait the same way. A lumpy
+    // evergreen ring under soft tufts of needles, clusters of holly berries, a few
+    // pine cones, and a red bow at the front (+Z, the near side once it lies
+    // over someone). About 2.5 units across; normalize() sizes it.
+    function buildWreath(T) {
+        const g = new T.Group();
+        let seed = 1224;
+        const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+        const R = 1, TUBE = 0.3;
+        const greens = [0x1f4d2b, 0x2a5f33, 0x356f3a, 0x24563a].map((c) =>
+            new T.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0 }));
+        const berryMat = new T.MeshStandardMaterial({ color: 0xc4121c, roughness: 0.35, metalness: 0.05 });
+        const coneMat = new T.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.9 });
+        const bowMat = new T.MeshStandardMaterial({ color: 0xb3141e, roughness: 0.45, metalness: 0.05 });
+        const mesh = (geo, mat, p) => { const m = new T.Mesh(geo, mat); m.castShadow = true; (p || g).add(m); return m; };
+
+        // The body: a torus with its surface pushed in and out, so it reads
+        // as bunched branches rather than a smooth tube.
+        const body = new T.TorusGeometry(R, TUBE, 14, 64);
+        const pos = body.attributes.position, nor = body.attributes.normal;
+        for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+            const a = Math.atan2(y, x);
+            const bump = 0.07 * Math.sin(a * 23 + z * 9) + 0.05 * Math.sin(a * 41 + z * 17 + 1.3);
+            pos.setXYZ(i, x + nor.getX(i) * bump, y + nor.getY(i) * bump, z + nor.getZ(i) * bump);
+        }
+        body.computeVertexNormals();
+        body.rotateX(Math.PI / 2);                 // lie flat: axis up +Y
+        mesh(body, greens[0]);
+
+        // Tufts: soft flat ovals of needles lying along the surface, overlapping
+        // like the bunched ends of branches, rather than sticking out from it
+        // (thin cones standing proud read as thorns).
+        const tuft = new T.IcosahedronGeometry(1, 1);
+        tuft.scale(0.2, 0.05, 0.11);              // long along x, flat in y
+        const X = new T.Vector3(), Y = new T.Vector3(), Z = new T.Vector3(), M = new T.Matrix4();
+        for (let k = 0; k < 230; k++) {
+            const a = rnd() * Math.PI * 2;
+            const v = (rnd() - 0.2) * Math.PI * 1.1;   // round the tube, mostly the top and sides
+            const cx = Math.cos(a), cz = Math.sin(a);
+            const out = new T.Vector3(cx * Math.cos(v), Math.sin(v), cz * Math.cos(v));
+            const along = new T.Vector3(-cz, 0, cx);  // round the ring
+            // Lying on the surface: flat side to the surface normal, long
+            // side roughly round the ring, each turned a little its own way.
+            Y.copy(out);
+            X.copy(along).applyAxisAngle(out, (rnd() - 0.5) * 1.4).normalize();
+            Z.crossVectors(X, Y).normalize();
+            X.crossVectors(Y, Z);
+            M.makeBasis(X, Y, Z);
+            const m = mesh(tuft, greens[Math.floor(rnd() * greens.length)]);
+            m.quaternion.setFromRotationMatrix(M);
+            // ...tipped a few degrees off the surface, so edges catch the light
+            m.rotateX((rnd() - 0.5) * 0.5);
+            m.position.set(cx * R, 0, cz * R).addScaledVector(out, TUBE * 0.92);
+            m.scale.setScalar(0.8 + rnd() * 0.5);
+        }
+
+        // Holly berries in threes, and a few pine cones, on top.
+        const berry = new T.SphereGeometry(0.075, 10, 8);
+        const cone = new T.SphereGeometry(0.14, 10, 8);
+        for (let k = 0; k < 9; k++) {
+            const a = (k / 9) * Math.PI * 2 + 0.35 + (rnd() - 0.5) * 0.3;
+            if (Math.abs(Math.sin(a) - 1) < 0.08) continue;          // leave room for the bow
+            const cx = Math.cos(a) * R, cz = Math.sin(a) * R;
+            if (k % 3 === 2) {
+                const c = mesh(cone, coneMat);
+                c.scale.set(1, 0.8, 1.5);
+                c.position.set(cx, TUBE * 0.85, cz);
+                c.rotation.y = -a + rnd();
+                continue;
+            }
+            for (let b = 0; b < 3; b++) {
+                const m = mesh(berry, berryMat);
+                m.position.set(cx + (rnd() - 0.5) * 0.18, TUBE * 0.95, cz + (rnd() - 0.5) * 0.18);
+            }
+        }
+
+        // The bow, at the front, lying on top of the ring: two loops, a knot
+        // and two tails trailing outward.
+        const bow = new T.Group();
+        bow.position.set(0, TUBE * 0.9, R + 0.05);
+        g.add(bow);
+        const loop = new T.TorusGeometry(0.22, 0.07, 8, 18);
+        for (const sx of [-1, 1]) {
+            const m = mesh(loop, bowMat, bow);
+            m.scale.set(1.25, 0.7, 1);
+            m.rotation.set(-Math.PI / 2 + 0.35, 0, sx * 0.25);
+            m.position.set(sx * 0.27, 0.06, 0);
+        }
+        mesh(new T.SphereGeometry(0.11, 12, 8), bowMat, bow).scale.set(1, 0.8, 1);
+        const tail = new T.BoxGeometry(0.13, 0.03, 0.55);
+        for (const sx of [-1, 1]) {
+            const m = mesh(tail, bowMat, bow);
+            m.position.set(sx * 0.13, 0, 0.3);
+            m.rotation.set(0, sx * 0.35, 0);
+        }
+        return g;
+    }
+
+    // A snowball: a lumpy ball of packed snow. Built in code (see
+    // buildWreath). One unit across; normalize() sizes it.
+    function buildSnowball(T) {
+        const geo = new T.IcosahedronGeometry(0.5, 2);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+            const k = 1 + 0.07 * Math.sin(x * 13 + y * 7) + 0.05 * Math.sin(y * 17 - z * 11 + 2);
+            pos.setXYZ(i, x * k, y * k, z * k);
+        }
+        geo.computeVertexNormals();
+        const g = new T.Group();
+        g.add(new T.Mesh(geo, new T.MeshStandardMaterial({
+            color: 0xf4f8ff, emissive: 0x7d8794, roughness: 0.95, metalness: 0, flatShading: true,
+        })));
+        return g;
+    }
+
+    // A penguin, standing: +Y up, facing +Z. Black back and head, white
+    // belly and face, orange beak and feet, flippers at its sides. About
+    // 1.6 units tall; normalize() sizes it.
+    function buildPenguin(T) {
+        const g = new T.Group();
+        const black = new T.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.55, metalness: 0.05 });
+        const white = new T.MeshStandardMaterial({ color: 0xf3f1ea, roughness: 0.7 });
+        const orange = new T.MeshStandardMaterial({ color: 0xf0901e, roughness: 0.5 });
+        const eye = new T.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 0.2 });
+        const ball = new T.SphereGeometry(1, 20, 14);
+        const part = (mat, sx, sy, sz, x, y, z) => {
+            const m = new T.Mesh(ball, mat);
+            m.scale.set(sx, sy, sz);
+            m.position.set(x, y, z);
+            m.castShadow = true;
+            g.add(m);
+            return m;
+        };
+        part(black, 0.42, 0.55, 0.38, 0, 0.55, 0);             // body
+        part(white, 0.33, 0.47, 0.2, 0, 0.5, 0.21);            // belly
+        part(black, 0.3, 0.28, 0.28, 0, 1.18, 0.02);           // head
+        part(white, 0.22, 0.17, 0.12, 0, 1.15, 0.2);           // face
+        for (const sx of [-1, 1]) {
+            part(eye, 0.045, 0.05, 0.03, sx * 0.09, 1.22, 0.3);
+            const fl = part(black, 0.07, 0.34, 0.17, sx * 0.43, 0.6, 0);   // flippers
+            fl.rotation.z = sx * 0.28;
+            const ft = part(orange, 0.12, 0.04, 0.17, sx * 0.14, 0.03, 0.14); // feet
+            ft.rotation.y = sx * 0.25;
+        }
+        const beak = new T.Mesh(new T.ConeGeometry(0.07, 0.2, 10), orange);
+        beak.rotation.x = Math.PI / 2;                          // point it forward
+        beak.position.set(0, 1.12, 0.36);
+        beak.castShadow = true;
+        g.add(beak);
+        return g;
+    }
+
+    function buildPresent(T) {
+        const g = new T.Group();
+        const paper = new T.MeshStandardMaterial({ map: presentPaper(T, 0), roughness: 0.55, metalness: 0 });
+        const ribbon = new T.MeshStandardMaterial({ color: 0xe8b93a, roughness: 0.3, metalness: 0.45 });
+        const mesh = (geo, mat) => {
+            const m = new T.Mesh(geo, mat);
+            m.castShadow = true;
+            m.userData[mat === paper ? "gpePaper" : "gpeRibbon"] = true;
+            g.add(m);
+            return m;
+        };
+        mesh(new T.BoxGeometry(1, 1, 1), paper);
+        // The ribbon: two bands a hair proud of the box, crossing on top.
+        mesh(new T.BoxGeometry(0.2, 1.02, 1.02), ribbon);
+        mesh(new T.BoxGeometry(1.02, 1.02, 0.2), ribbon);
+        // The bow: two flattened loops leaning out from a knot.
+        const loopGeo = new T.TorusGeometry(0.2, 0.055, 8, 18);
+        for (const sx of [-1, 1]) {
+            const loop = mesh(loopGeo, ribbon);
+            loop.scale.set(1, 0.75, 1);
+            loop.position.set(sx * 0.19, 0.64, 0);
+            loop.rotation.set(0, 0, sx * 0.5);
+        }
+        mesh(new T.SphereGeometry(0.1, 12, 8), ribbon).position.set(0, 0.56, 0);
+        // ...and two tails trailing down over the front edge.
+        const tailGeo = new T.BoxGeometry(0.12, 0.02, 0.34);
+        for (const sx of [-1, 1]) {
+            const tail = mesh(tailGeo, ribbon);
+            tail.position.set(sx * 0.1, 0.52, 0.17);
+            tail.rotation.set(0.25, sx * 0.35, 0);
+        }
+        return g;
+    }
     const LOAD_TIMEOUT_MS = 8000;
 
     // ---------- shared helpers ----------
@@ -335,6 +612,20 @@
         if (loading[key]) return loading[key];
 
         const T = window.THREE;
+        if (spec.build) {
+            // Made here, not loaded: ready at once, or broken for good.
+            try {
+                templates[key] = normalize(T, spec.build(T), spec);
+                if (MOTIONS[spec.motion] && MOTIONS[spec.motion].onTemplate) {
+                    MOTIONS[spec.motion].onTemplate(T, key, spec);
+                }
+                return Promise.resolve(true);
+            } catch (e) {
+                broken[key] = true;
+                console.warn("[gpe] props3d: could not build " + key, e);
+                return Promise.resolve(false);
+            }
+        }
         const url = assetUrl(MODEL_DIR + spec.model);
         if (!T || !T.GLTFLoader || !url) {
             broken[key] = true;
@@ -409,6 +700,7 @@
             n.material = Array.isArray(n.material) ? cloned : cloned[0];
         });
         copy.userData.gpeBaseScale = template.userData.gpeBaseScale;
+        if (CATALOG[key].dress) CATALOG[key].dress(T, copy);
         return copy;
     }
     // ---------- ground textures ----------
@@ -1219,10 +1511,27 @@
     // axis and throws away what the first just aimed. `flat` names the two model
     // axes in its own space: `face` is the normal of the side that lands upward,
     // `long` the axis that lies down the throw.
-    function flatPose(T, dir, flat) {
+    // How far the felt leans back from facing the viewer, in radians. This
+    // layer's camera looks straight at the screen, but the 3D table is seen
+    // from `elevation` degrees above the felt, so a thing lying on that felt
+    // shows its top tipped toward the top of the screen and a sliver of its
+    // near side. With the 3D table off the felt is flat ui2 art: no lean.
+    function feltLean() {
+        const t3d = window.GPE_TABLE3D;
+        let elev = 90;
+        try { if (t3d && t3d.isOn && t3d.isOn() && t3d.elevation) elev = t3d.elevation(); } catch (e) { /* table gone */ }
+        return Math.max(0, Math.min(90, 90 - elev)) * Math.PI / 180;
+    }
+
+    function flatPose(T, screenDir, flat) {
         const L = new T.Vector3().fromArray(flat.long).normalize();
         const N = new T.Vector3().fromArray(flat.face).normalize();
-        const at = new T.Vector3(0, 0, 1);   // toward the viewer
+        // The felt's own frame as this camera sees it: "up" leans toward screen
+        // up, and a direction across the screen runs along the felt, its
+        // up-screen part going away into the table.
+        const t = feltLean();
+        const at = new T.Vector3(0, Math.sin(t), Math.cos(t));
+        const dir = new T.Vector3(screenDir.x, screenDir.y * Math.cos(t), -screenDir.y * Math.sin(t)).normalize();
         // Third axis of each frame, chosen so both come out right-handed and the
         // change of basis is a rotation rather than a rotation plus a mirror.
         const from = new T.Matrix4().makeBasis(L, new T.Vector3().crossVectors(N, L), N);
@@ -1838,6 +2147,125 @@
             },
         },
 
+        // Belly-sliding round the rail: hops onto the rail at the thrower's
+        // seat, toboggans head-first round it (the short way) to the target,
+        // bonks them, stands up and honks (opts.onCue: the caller's sound),
+        // stretching tall with its beak to the sky, then goes. The rail is the
+        // same ellipse the beer slides to (MOTIONS.slide.RAIL_OUT).
+        railslide: {
+            HOP: 0.32,          // s, from the thrower's seat onto the rail
+            HOP_H: 60,          // px of hop
+            SPEED: 520,         // px/s round the rail
+            SLIDE_MIN: 0.9, SLIDE_MAX: 2.6,
+            BOB: 2.5,           // px of wobble while sliding
+            STAND: 0.35,        // s to get up
+            PAUSE: 0.15,        // s standing before it honks
+            HONK: 0.6,          // s of honking: stretched up, beak to the sky
+            HONK_LEAN: 0.45,    // rad it tips its head back
+            HONK_STRETCH: 0.12, // ...and how much taller it stands
+            HOLD: 1.1,          // s standing there after
+            FADE: 0.7,
+            Z: 9,
+            build(T, ctx, spec, opts) {
+                const M = MOTIONS.railslide;
+                const mesh = instance(T, ctx.key);
+                if (!mesh || !ctx.felt) return null;
+                const f = ctx.felt, R = MOTIONS.slide.RAIL_OUT;
+                const angleOf = (x, y) => Math.atan2((y - f.cy) / f.by, (x - f.cx) / f.ax);
+                const at = (a) => ({ x: f.cx + Math.cos(a) * f.ax * R, y: f.cy + Math.sin(a) * f.by * R });
+                const from = ctx.from || { x: f.cx, y: f.cy + f.by * 1.4 };
+                const a0 = angleOf(from.x, from.y);
+                let da = angleOf(ctx.to.x, ctx.to.y) - a0;
+                while (da > Math.PI) da -= 2 * Math.PI;
+                while (da < -Math.PI) da += 2 * Math.PI;
+                const p0 = at(a0);
+                // Arc length, roughly: the ellipse's mean radius times the angle.
+                const arc = Math.abs(da) * (f.ax + f.by) * R / 2;
+                const dur = clamp(arc / M.SPEED, M.SLIDE_MIN, M.SLIDE_MAX);
+
+                // Poses, in this layer's screen frame with the felt's lean.
+                const lean = feltLean();
+                const up = new T.Vector3(0, Math.sin(lean), Math.cos(lean));
+                const onFelt = (sx, sy) => new T.Vector3(sx, sy * Math.cos(lean), -sy * Math.sin(lean)).normalize();
+                const frame = (Y, Z) => {
+                    const X = new T.Vector3().crossVectors(Y, Z).normalize();
+                    return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(X, Y, Z));
+                };
+                // Sliding: head (+Y) along the way it is going, belly (+Z) down.
+                const belly = (dx, dy) => frame(onFelt(dx, -dy), up.clone().negate());
+                // Standing: upright, facing out of the table toward the target.
+                const out = { x: ctx.to.x - f.cx, y: ctx.to.y - f.cy };
+                const ol = Math.hypot(out.x, out.y) || 1;
+                const stand = frame(up.clone(), onFelt(out.x / ol, -out.y / ol));
+                const tip = new T.Quaternion();
+                const Xm = new T.Vector3(1, 0, 0);
+                let cued = false;
+
+                let t = 0, hit = false, last = { ...p0 }, standFrom = null;
+                const place = (x, y, lift) => mesh.position.set(x, -(y - lift), M.Z);
+                const actor = {
+                    object3D: mesh,
+                    step(dt) {
+                        t += dt;
+                        if (t < M.HOP) {                        // the hop onto the rail
+                            const k = t / M.HOP;
+                            const x = lerp(from.x, p0.x, k), y = lerp(from.y, p0.y, k);
+                            mesh.quaternion.copy(belly(p0.x - from.x || 1, p0.y - from.y));
+                            place(x, y, Math.sin(Math.PI * k) * M.HOP_H);
+                            return true;
+                        }
+                        const s = t - M.HOP;
+                        if (s < dur) {                          // the slide
+                            const k = s / dur;
+                            const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+                            const p = at(a0 + da * e);
+                            const dx = p.x - last.x, dy = p.y - last.y;
+                            if (Math.hypot(dx, dy) > 0.01) mesh.quaternion.copy(belly(dx, dy));
+                            last = p;
+                            place(p.x, p.y, Math.abs(Math.sin(s * 22)) * M.BOB);
+                            return true;
+                        }
+                        if (!hit) {
+                            hit = true;
+                            standFrom = mesh.quaternion.clone();
+                            if (opts.onHit) { try { opts.onHit(); } catch (e) {} }
+                            else if (opts.onArrive) { try { opts.onArrive(); } catch (e) {} }
+                        }
+                        const u = s - dur;
+                        if (u < M.STAND) {                      // getting up, with a little hop
+                            const k = easeOutCubic(u / M.STAND);
+                            mesh.quaternion.slerpQuaternions(standFrom, stand, k);
+                            place(last.x, last.y, Math.sin(Math.PI * u / M.STAND) * 10);
+                            return true;
+                        }
+                        const w = u - M.STAND - M.PAUSE;
+                        // The honk: tips its head back and stretches up while
+                        // the sound plays, and settles again after.
+                        let h = 0;
+                        if (w >= 0 && w < M.HONK) {
+                            if (!cued) {
+                                cued = true;
+                                if (opts.onCue) { try { opts.onCue(); } catch (e) {} }
+                            }
+                            h = Math.sin(Math.PI * Math.min(1, w / M.HONK * 1.15));
+                        }
+                        tip.setFromAxisAngle(Xm, -M.HONK_LEAN * h);
+                        mesh.quaternion.copy(stand).multiply(tip);
+                        const base = mesh.userData.gpeBaseScale || 1;
+                        mesh.scale.set(base * (1 - 0.04 * h), base * (1 + M.HONK_STRETCH * h), base * (1 - 0.04 * h));
+                        place(last.x, last.y, 0);
+                        if (w < M.HONK + M.HOLD) return true;
+                        const a = 1 - (w - M.HONK - M.HOLD) / M.FADE;
+                        if (a <= 0) return false;
+                        setAlpha(mesh, a);
+                        return true;
+                    },
+                };
+                place(from.x, from.y, 0);
+                return actor;
+            },
+        },
+
         // Falls from above the target, swaying, and lingers in front of them.
         drift: {
             FALL_H: 155, FALL_DUR: 3.0, FRONT_STEP: 42, REST_MS: 1500, FADE_MS: 1100,
@@ -1996,6 +2424,133 @@
         // roll is in the screen plane (outermost), lean is about screen x, and the
         // spin is about the ring's OWN axis, which only exists inside the lean.
         // Same reason normalize() wraps each catalog pose in its own group.
+        // Lobbed and splatting: the snowball arcs in spinning, bursts on the
+        // portrait into a puff of flying clumps, and leaves a little drift of
+        // snow along the bottom edge of the avatar that sits there a few
+        // seconds and then melts away.
+        splat: {
+            FLY: 0.46,          // s, thrower to the face
+            ARC: 70,            // px the lob rises above the straight line
+            SPIN: 9,            // rad/s, tumbling as it flies
+            AIM: -0.08,         // where it hits, in avatar heights from the middle (up is -)
+            BITS: 18,           // clumps in the burst
+            BIT_SPEED: [120, 300],
+            GRAVITY: 900,       // px/s^2, down the screen
+            BURST_S: 0.55,      // s the clumps live
+            DRIFT_IN: 0.18,     // s for the drift to settle in
+            DRIFT_HOLD: 3.6,    // s it stays
+            DRIFT_MELT: 0.9,    // s it takes to melt
+            Z: 10,
+            build(T, ctx, spec, opts) {
+                const M = MOTIONS.splat;
+                const ball = instance(T, ctx.key);
+                if (!ball) return null;
+                const rig = new T.Group();
+                rig.add(ball);
+
+                const avW = (ctx.toSize && ctx.toSize.w) || 64;
+                const avH = (ctx.toSize && ctx.toSize.h) || 64;
+                const hit = { x: ctx.to.x, y: ctx.to.y + avH * M.AIM };
+                const start = ctx.from
+                    ? { x: ctx.from.x, y: ctx.from.y }
+                    : (ctx.felt ? { x: ctx.felt.cx, y: ctx.felt.cy } : { x: hit.x, y: hit.y + 220 });
+
+                // Snow, for the clumps and the drift: one material each (the
+                // burst and the drift fade on their own clocks), freed with the
+                // actor; the geometry is shared and kept.
+                const snowMat = () => new T.MeshStandardMaterial({
+                    color: 0xf4f8ff, emissive: 0x7d8794, roughness: 0.95, metalness: 0,
+                    transparent: true, flatShading: true,
+                });
+                const lump = M.lumpGeo || (M.lumpGeo = new T.IcosahedronGeometry(1, 1));
+                const burstMat = snowMat(), driftMat = snowMat();
+
+                const burst = new T.Group();
+                const bits = [];
+                for (let i = 0; i < M.BITS; i++) {
+                    const m = new T.Mesh(lump, burstMat);
+                    const r = rand(2, 5);
+                    m.scale.set(r, r * rand(0.7, 1), r);
+                    const a = rand(0, Math.PI * 2), sp = rand(M.BIT_SPEED[0], M.BIT_SPEED[1]);
+                    bits.push({ m, x: 0, y: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120 });
+                    burst.add(m);
+                }
+                burst.visible = false;
+                rig.add(burst);
+
+                // The drift: a row of flattened lumps along the bottom edge of
+                // the portrait, biggest in the middle, tucked a little up over it.
+                const drift = new T.Group();
+                const n = 7;
+                for (let i = 0; i < n; i++) {
+                    const u = n === 1 ? 0 : i / (n - 1) - 0.5;           // -0.5..0.5 across
+                    const m = new T.Mesh(lump, driftMat);
+                    const r = avW * (0.13 - 0.07 * Math.abs(u)) * rand(0.85, 1.15);
+                    m.scale.set(r * 1.35, r * 0.85, r);
+                    m.position.set(u * avW * 0.78 + rand(-2, 2), -(rand(-1.5, 1.5)), 0);
+                    drift.add(m);
+                }
+                drift.visible = false;
+                rig.add(drift);
+                const driftAt = { x: ctx.to.x, y: ctx.to.y + avH / 2 - avW * 0.08 };
+
+                let t = 0, spin = 0, landed = false, landT = 0;
+                const actor = {
+                    object3D: rig,
+                    step(dt) {
+                        t += dt;
+                        if (t < M.FLY) {
+                            const p = t / M.FLY;
+                            spin += M.SPIN * dt;
+                            ball.rotation.set(spin, spin * 0.6, 0);
+                            ball.position.set(
+                                lerp(start.x, hit.x, p),
+                                -(lerp(start.y, hit.y, p) - M.ARC * Math.sin(Math.PI * p)),
+                                M.Z);
+                            return true;
+                        }
+                        if (!landed) {
+                            landed = true;
+                            landT = t;
+                            ball.visible = false;
+                            burst.visible = true;
+                            burst.position.set(hit.x, -hit.y, M.Z + 2);
+                            drift.visible = true;
+                            drift.position.set(driftAt.x, -driftAt.y, M.Z + 1);
+                            drift.scale.set(1, 0.01, 1);
+                            if (opts.onHit) { try { opts.onHit(); } catch (e) {} }
+                            else if (opts.onArrive) { try { opts.onArrive(); } catch (e) {} }
+                        }
+                        const s = t - landT;
+                        // the burst
+                        if (s < M.BURST_S) {
+                            for (const b of bits) {
+                                b.vy += M.GRAVITY * dt;
+                                b.x += b.vx * dt;
+                                b.y += b.vy * dt;
+                                b.m.position.set(b.x, -b.y, 0);
+                            }
+                            burstMat.opacity = 1 - s / M.BURST_S;
+                        } else burst.visible = false;
+                        // the drift: slumps in, sits, then melts (sinks and fades)
+                        if (s < M.DRIFT_IN) {
+                            drift.scale.set(1, Math.max(0.01, easeOutCubic(s / M.DRIFT_IN)), 1);
+                        } else if (s < M.DRIFT_IN + M.DRIFT_HOLD) {
+                            drift.scale.set(1, 1, 1);
+                        } else {
+                            const k = (s - M.DRIFT_IN - M.DRIFT_HOLD) / M.DRIFT_MELT;
+                            if (k >= 1) return false;
+                            drift.scale.set(1 + 0.08 * k, Math.max(0.01, 1 - 0.7 * k), 1);
+                            driftMat.opacity = 1 - k;
+                        }
+                        return true;
+                    },
+                };
+                ball.position.set(start.x, -start.y, M.Z);
+                return actor;
+            },
+        },
+
         ring: {
             FLY: 0.52,          // s, the thrower's rail to a hover over the target
             ARC: 92,            // px the lob rises above the straight line
@@ -2080,6 +2635,10 @@
                 const ph = [rand(0, Math.PI * 2), rand(0, Math.PI * 2), rand(0, Math.PI * 2)];
                 const spinDir = Math.random() < 0.5 ? -1 : 1;
                 let t = 0, spin = 0, resting = 0, landed = false;
+                // spec.restAngle: where the spin comes to rest, for something
+                // with a front (the wreath's bow). Eased there over the settle,
+                // the nearest way round, from wherever the spin had got to.
+                let spinFrom = 0, spinTo = 0, landT = 0;
 
                 const put = (x, y, rock, roll, scale) => {
                     rig.position.set(x, -y, M.Z);
@@ -2099,7 +2658,12 @@
                         t += dt;
                         // Still turning when it arrives, which is what makes the
                         // drop read as a catch rather than as a placement.
-                        spin += spinDir * M.SPIN * Math.exp(-M.SPIN_DECAY * t) * dt;
+                        if (!landed || spec.restAngle == null) {
+                            spin += spinDir * M.SPIN * Math.exp(-M.SPIN_DECAY * t) * dt;
+                        } else {
+                            const k = Math.min(1, (t - landT) / M.SETTLE);
+                            spin = spinFrom + (spinTo - spinFrom) * (1 - Math.pow(1 - k, 3));
+                        }
 
                         if (t < M.FLY) {
                             const p = t / M.FLY;
@@ -2122,6 +2686,12 @@
                         }
                         if (!landed) {
                             landed = true;
+                            landT = t;
+                            if (spec.restAngle != null) {
+                                const TAU = Math.PI * 2;
+                                spinFrom = spin;
+                                spinTo = spec.restAngle + TAU * Math.round((spin - spec.restAngle) / TAU);
+                            }
                             if (opts.onHit) { try { opts.onHit(); } catch (e) {} }
                             else if (opts.onArrive) { try { opts.onArrive(); } catch (e) {} }
                         }

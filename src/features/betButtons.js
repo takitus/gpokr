@@ -12,9 +12,18 @@
  * "below" ones under it. ui2's desktop controls have no amount box, so the
  * control is the Bet/Raise button, which shows the amount. ui2 has no
  * bet.helpers slot yet, so the columns place themselves. The classic tools
- * tab that opened the editor is gone; right-click any of the buttons. */
+ * tab that opened the editor is gone; right-click any of the buttons.
+ *
+ * One exception: from a seat low on the table (bottom right), the "above"
+ * stack would cover my own seat, hole cards included. Then, and only then,
+ * it becomes a row at the left end of the controls bar, with short labels
+ * (4x rather than 4x blind) to fit. That end is free on my turn: 🥳
+ * celebrate steps aside while ui2's betting buttons are up, and share hand
+ * is at the other end. */
 
+import { slot } from "../slot.js";
 import { openListEditor } from "../lib/listEditor.js";
+import * as controlsBar from "../lib/controlsBar.js";
 
 export const DEFAULT_BET_BUTTONS = [
     { mult: 1, base: "allin", pos: "top" },
@@ -41,6 +50,13 @@ export function sanitizeBetButtons(list) {
 }
 
 const fmtMult = (m) => String(parseFloat(m.toFixed(4)));
+
+/* The same, short enough for a row in the controls bar. */
+export function shortLabelFor(c) {
+    if (c.base === "allin") return "all in";
+    if (c.base === "blind") return fmtMult(c.mult) + "x";
+    return c.mult === 1 ? "pot" : fmtMult(c.mult) + "x pot";
+}
 
 export function labelFor(c) {
     if (c.base === "allin") return "all in";
@@ -79,11 +95,13 @@ export function startBetButtons(ctx, prefs, editors) {
     }
 
     const draw = () => {
-        for (const col of Object.values(cols)) col.textContent = "";
+        for (const col of Object.values(cols)) { col.textContent = ""; col.classList.remove("is-row"); }
         for (const c of buttons()) {
             const b = document.createElement("button");
             b.type = "button";
             b.textContent = labelFor(c);
+            b.dataset.label = labelFor(c);
+            b.dataset.short = shortLabelFor(c);
             b.addEventListener("click", () => {
                 const n = amountFor(c, ctx.state.get());
                 if (n > 0) ctx.actions.setBetAmount(n);
@@ -100,6 +118,35 @@ export function startBetButtons(ctx, prefs, editors) {
         }
     };
 
+    // Which seat element is mine: an empty badge slot in every seat says
+    // which seat it is, and its seat container is what must stay clear.
+    const seats = new Map();   // seat -> badge slot element
+    const offBadge = ctx.ui.register("seat.badge", slot(ctx, (el, props) => {
+        let seat = props.seat;
+        seats.set(seat, el);
+        return {
+            update(p) { if (seats.get(seat) === el) seats.delete(seat); seat = p.seat; seats.set(seat, el); },
+            destroy() { if (seats.get(seat) === el) seats.delete(seat); },
+        };
+    }));
+    // My seat as it shows: the whole seat, plus room above it, where ui2
+    // fans my hole cards up out of the panel.
+    const CARD_ROOM = 30;
+    const mySeatRect = () => {
+        const el = seats.get(ctx.state.get().mySeat);
+        if (!el || !el.isConnected) return null;
+        const seatEl = el.closest(".iogc-PlayerPanel-portrait-container") || el.closest(".iogc-PlayerPanel") || el.parentElement;
+        const r = seatEl && seatEl.getBoundingClientRect();
+        return r && r.width ? { left: r.left, right: r.right, top: r.top - CARD_ROOM, bottom: r.bottom } : null;
+    };
+    const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+    const setRow = (col, row) => {
+        if (col.classList.contains("is-row") === row) return;
+        col.classList.toggle("is-row", row);
+        for (const b of col.children) if (b.dataset.label) b.textContent = row ? b.dataset.short : b.dataset.label;
+    };
+
     // Shown, sized and placed only while the Bet/Raise button is up.
     let raf = 0;
     const place = () => {
@@ -109,6 +156,21 @@ export function startBetButtons(ctx, prefs, editors) {
             const show = !!r && col.childElementCount > 0;
             if (col.hidden === show) col.hidden = !show;
             if (!show) continue;
+            if (pos === "top") {
+                // Where the stack would go; a row beside Bet if that is on me.
+                // (A row is one button high; stacked it would be one per button.)
+                const h = col.classList.contains("is-row") ? col.offsetHeight * col.childElementCount : col.offsetHeight;
+                const stack = { left: r.left, right: r.right, top: r.top - h, bottom: r.top };
+                const mine = mySeatRect();
+                setRow(col, !!mine && overlaps(stack, mine));
+            }
+            if (col.classList.contains("is-row")) {
+                const b = controlsBar.bar();
+                col.style.left = (b ? b.getBoundingClientRect().left + 10 : r.right + 6) + "px";
+                col.style.width = "";
+                col.style.top = r.top + (r.height - col.offsetHeight) / 2 + "px";
+                continue;
+            }
             col.style.left = r.left + "px";
             col.style.width = r.width + "px";
             col.style.top = (pos === "top" ? r.top - col.offsetHeight : r.bottom) + "px";
@@ -152,6 +214,7 @@ export function startBetButtons(ctx, prefs, editors) {
 
     return () => {
         cancelAnimationFrame(raf);
+        offBadge();
         offPrefs();
         offEditor();
         for (const col of Object.values(cols)) col.remove();

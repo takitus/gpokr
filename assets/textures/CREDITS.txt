@@ -1,0 +1,5 @@
+stone_wall_diff.jpg, stone_wall_nor.jpg
+  "Stone Wall" from Poly Haven, https://polyhaven.com/a/stone_wall
+  Photography: Charlotte Baglioni. Processing: Dario Barresi.
+  License: CC0 1.0 (public domain). Downscaled from the 1k JPG maps
+  (diffuse and OpenGL normal) to 512px.

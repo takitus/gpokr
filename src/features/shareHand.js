@@ -10,16 +10,25 @@
  * in the code. Lines in the older [gh:..] format still verify, with no hand
  * to attach them to.
  *
- * In the chat toolbar, sharing is offered two ways that take turns in one
- * slot: a "share hand" box that shares at the end of the hand in play (once),
+ * At the right end of ui2's controls bar under the table
+ * (lib/controlsBar.js), in place of ui2's own "Show if all fold", sharing
+ * is offered two ways that take turns in one place: a "share hand" box that shares at the end of the hand in play (once),
  * and a "share last hand" button from the end of a hand until the next flop.
- * Nothing is ever shared without one of those two clicks. A verified share
+ * Nothing is ever shared without one of those two clicks.
+ *
+ * ui2's "Show if all fold" (the server shows my cards to the table if
+ * everyone folds to me; it clears each hand) is hidden, and the "share
+ * hand" box drives it instead: ticked, ui2's is ticked too whenever ui2
+ * offers it, so a hand everyone folds to me is shown the same way as
+ * before. Sharing posts the cards in chat anyway, so that shows nothing the
+ * box did not already mean to. A verified share
  * from someone else shows over their seat for a few seconds and goes into
  * that hand's summary. */
 
 import { slot } from "../slot.js";
 import { cardStr } from "../lib/cards.js";
 import ODDS from "../lib/odds.js";
+import * as controlsBar from "../lib/controlsBar.js";
 
 const HAND_MS = 6000;
 const PENDING_MS = 12000;
@@ -154,8 +163,9 @@ export function startShareHand(ctx, tracker) {
         }
     }
 
-    offs.push(ctx.ui.register("chat.toolbar", slot(ctx, (el) => {
-        el.classList.add("gpt-root", "gpt-share");
+    {
+        const el = document.createElement("div");
+        el.className = "gpt-root gpt-share";
         const toggle = document.createElement("label");
         toggle.className = "gpt-share-toggle";
         toggle.title = "share your cards in chat when this hand ends";
@@ -168,11 +178,32 @@ export function startShareHand(ctx, tracker) {
         btn.className = "gpt-chat-btn gpt-share-last";
         btn.addEventListener("click", () => share(lastHand()));
         el.append(toggle, btn);
-        const v = { btn, toggle, box };
-        views.add(v);
+        views.add({ btn, toggle, box });
         paint();
-        return { destroy: () => views.delete(v) };
-    })));
+        // ui2's "Show if all fold" follows the box: ui2 only offers it once
+        // I have put chips in, and clears it each hand, so it is checked
+        // again on every pass. A click is left a moment to land before the
+        // next, so a slow server never sees it toggled twice.
+        let clickedAt = 0;
+        const syncShowIfAllFold = () => {
+            const native = document.querySelector("#GGame .gbetting-show-if-all-fold");
+            if (!native || Date.now() - clickedAt < 1500) return;
+            const cb = native.querySelector("ion-checkbox, input[type=checkbox], [aria-checked]");
+            const on = cb ? (cb.checked != null ? !!cb.checked : cb.getAttribute("aria-checked") === "true") : false;
+            if (on !== shareNext) { clickedAt = Date.now(); native.click(); }
+        };
+        const root = document.documentElement;
+        root.classList.add("gpt-share-on");
+        // Kept in place as ui2 redraws the bar; only while I have a seat
+        // (a watcher has no hand to share).
+        const keep = () => {
+            if (ctx.state.get().mySeat >= 0) { controlsBar.attach(el, 10, "right"); syncShowIfAllFold(); }
+            else if (el.isConnected) controlsBar.detach(el);
+        };
+        keep();
+        const timer = setInterval(keep, 400);
+        offs.push(() => { clearInterval(timer); controlsBar.detach(el); root.classList.remove("gpt-share-on"); });
+    }
 
     /* ----- receiving ----- */
     const shown = new Set();       // sender|gameId already drawn

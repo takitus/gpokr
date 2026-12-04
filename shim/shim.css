@@ -63,7 +63,7 @@
 .gpt-rail-panel {
     margin: 8px 0;
     padding: 8px 10px;
-    border-radius: 10px;
+    border-radius: 8px;   /* as the seats and ui2's side panels (style.css, Table style) */
     background: var(--sh-panel-bg, rgba(127, 127, 127, .12));
     border: 1px solid var(--sh-line, rgba(127, 127, 127, .25));
     color: var(--sh-ink, inherit);

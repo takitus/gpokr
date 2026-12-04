@@ -13,19 +13,22 @@ Every hand you watch feeds per-player statistics — how loose they play (VPIP),
 One-click bet amounts beside the bet box: any multiplier of the blind or the pot, plus all-in. Add, rename and reorder your own.
 
 💬 QUICK-CHAT BUTTONS
-One-tap lines for the things you say every hand — gg, nh, ty. Two smart tokens fill themselves in: [playername] becomes the last player out, and [lastwinner] the winner of the last hand.
+One-tap lines for the things you say every hand — gg, nh, ty. Each has a ▾ that sends it to someone: any player at the table, "all", the last player out or the winner of the last hand, using your nicknames for them.
+
+🔗 CLICKABLE LINKS & QUICK MUTE
+Web addresses posted in chat open in a new tab. Hover a chat line for a 🔇 that mutes that player using gpokr's own mute, and see everyone you've muted in one list.
 
 🤝 SHARE A HAND
-Show your hole cards to the table after a hand — "share last hand", or a one-hand share box in the chat bar. Hands others share pop up over their seat.
+Show your hole cards to the table after a hand — "share last hand", or a one-hand share box in the bar under the table. Hands others share pop up over their seat.
 
 🪙 THROWN PROPS & CELEBRATIONS
-Throw a chip, a beer, a flower and more at another player, or start confetti, a slow clap or a rail slide between hands. Everyone at the table running the tools sees it — purely cosmetic, it never touches the game.
+Throw a chip, a beer, a flower and more at another player — and for the holidays, a wrapped present, a snowball that leaves snow on their picture, a penguin that belly-slides round the rail to them and honks, or a Christmas wreath dropped over their shoulders. Or start confetti, a slow clap or a rail slide between hands. Everyone at the table running the tools sees it — purely cosmetic, it never touches the game.
 
 🙂 SEE WHO ELSE USES THE TOOLS
 A small smiley on the avatar of every player at your table who also runs GPokr Tools.
 
 🎨 CARDS & TABLE
-A four-colour deck (blue diamonds, green clubs), a choice of card backs, darker folded seats, and an optional 3D felt, rail and chips under the table.
+A 3D table under the cards: real felt, rail and chips, set in a winter log cabin with a crackling stone fireplace, snow blowing in through the half-open door, a pair of boots drying on the hearth, a Christmas rug under the table and lodge armchairs at the seats (only where someone's sitting, if you like) (or pick a plain floor, or turn it off). Plus a four-colour deck (blue diamonds, green clubs), a choice of card backs, darker folded seats, and softer rounded seats and panels.
 
 ⌨️ KEYBOARD SHORTCUTS (optional, off by default)
 F to fold, C to check/call, Shift+1–9 for your bet buttons, and ↑/↓ (or the mouse wheel over Raise) to move your bet by a big blind. Never fires while you're typing in chat.

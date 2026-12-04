@@ -203,6 +203,16 @@ function makeOutlets(client, getCtx) {
             if (next && mine.nextSibling !== next) row.insertBefore(mine, next);
             prune(reg, new Set(["c"]));
             if (!row.children.length) row.remove();
+            // ui2 sizes the chat list to leave room for the input row only,
+            // so a row under it would push the game window past the bottom
+            // of the page. Its height comes off the list instead (style.css).
+            const chat = panel.closest(".iogc-ChatPanel");
+            if (chat) {
+                const h = row.isConnected ? row.offsetHeight : 0;
+                if (chat.style.getPropertyValue("--gpt-chat-toolbar-h") !== h + "px") {
+                    chat.style.setProperty("--gpt-chat-toolbar-h", h + "px");
+                }
+            }
         },
         "rail.panel": (reg) => {
             // An editors list (GPokr Tools' own) goes onto the shim's settings
@@ -286,7 +296,12 @@ export function createContext({ client, manifest, base, settings, onDispose }) {
     const state = {
         get() {
             const d = client.table && client.table.data;
-            return { gameType: "gpokr", tableData: d || null, gameInfo: d ? d.gameInfo : null, mySeat: client.mySeat, user: client.userInfo };
+            return {
+                gameType: "gpokr", tableData: d || null, gameInfo: d ? d.gameInfo : null, mySeat: client.mySeat, user: client.userInfo,
+                // ui2's own per-player mutes ({userId, chatMuted, ...}), which
+                // the real host does not pass on yet; see actions.mute.
+                mutes: client.playerMutes instanceof Map ? [...client.playerMutes.values()].map((m) => ({ ...m })) : undefined,
+            };
         },
         subscribe(fn) { return track(client.subscribe(() => { try { fn(state.get()); } catch (e) { LOG(e); } })); },
         log() { return client.getGameEntries(); },
@@ -317,6 +332,9 @@ export function createContext({ client, manifest, base, settings, onDispose }) {
         return track(() => m.get(name).delete(h));
     };
 
+    // ui2 loads the mutes when it signs in; ask again in case it has not.
+    try { client.ensurePlayerMutesLoaded && client.ensurePlayerMutesLoaded(); } catch (e) { LOG(e); }
+
     const outlets = makeOutlets(client, () => ctx);
     track(() => outlets.dispose());
 
@@ -342,6 +360,14 @@ export function createContext({ client, manifest, base, settings, onDispose }) {
             interact(type, payload = "", toUserId = 0) { if (need("actions:interact", "interact()")) client.sendInteraction(type, payload, toUserId); },
             follow(name) { if (need("actions:follow", "follow()")) client.onFollowPlayer && client.onFollowPlayer(name); },
             unfollow(name) { if (need("actions:follow", "unfollow()")) client.onRemoveFollowing && client.onRemoveFollowing(name); },
+            /* Not in ui2's host API 1 (proposed): mutes or unmutes a player's
+             * chat through ui2's own per-player mute (Player settings > Mute
+             * chat), which the server keeps for the account. Features check
+             * for it, so they work unchanged once the real host has it. */
+            mute(userId, on) {
+                if (!need("actions:chat", "mute()") || typeof client.setPlayerMute !== "function") return;
+                client.setPlayerMute(Number(userId), { chatMuted: !!on });
+            },
             setBetAmount(n) { if (need("actions:bet-amount", "setBetAmount()")) setBetInput(n, client); },
         },
         ui: { register: (slotName, C, opts) => track(outlets.register(slotName, C, opts)) },
@@ -426,46 +452,32 @@ function makeKeys(track) {
 
 /* Sets ui2's bet amount without submitting, the way the real host's
  * setBetAmount does. ui2's desktop controls have no amount box: the number on
- * the Bet/Raise button is a useState on the betting-controls component (the
- * one with an inlineBet prop), moved by its −/+/pot helpers. That state is
- * found by matching the number the button shows, and set through React's own
- * dispatcher, clamped to what the helpers would allow: at least the minimum
- * raise, at most my stack. The amount is chips added now, as the label shows. */
-let betHookIndex = -1;
+ * the Bet/Raise button is a useState on the betting-controls component, moved
+ * by its −/+/pot helpers. The helpers component (iogc-BetHelpers, the Bet/Raise
+ * button's parent) is handed that state's setter as onAmountChange and the
+ * allowed range ({min, max}) as range, so the amount is set through those,
+ * clamped as ui2's own helpers clamp it. The amount is chips added now.
+ *
+ * (The button's label is no guide to the state: at the stack it reads "All
+ * In", and it shows the amount already clamped, so matching state against it
+ * lost the setter after an all-in or a bet past the limits.) */
 function setBetInput(n, client) {
     const btn = document.querySelector("#GGame .gbetting-betraise");
     if (!btn) { LOG("no bet button on screen"); return; }
-    const shown = parseInt(btn.textContent.replace(/[^\d]/g, ""), 10);
     let f = fiberOf(btn);
-    for (let i = 0; f && i < 30 && !(f.memoizedProps && "inlineBet" in f.memoizedProps); i++) f = f.return;
-    if (!f) { LOG("betting controls not found"); return; }
-    // React keeps two copies of a component (current and alternate) and the
-    // DOM node may point at either; after an update only one holds the value
-    // on screen. Both share the hook's queue, so either can dispatch.
-    // Other state on the component can hold the same number (the call price,
-    // say), so a match only counts when it is the one hook with that value;
-    // its position is then remembered, since hook order never changes.
-    const hooks = (fiber) => {
-        const out = [];
-        for (let h = fiber && fiber.memoizedState, i = 0; h && typeof h === "object" && "next" in h && i < 80; h = h.next, i++) out.push(h);
-        return out;
-    };
-    let setter = null;
-    for (const fiber of [f, f.alternate]) {
-        const hs = hooks(fiber);
-        const known = hs[betHookIndex];
-        if (known && known.queue && known.memoizedState === shown) { setter = known.queue.dispatch; break; }
-        const hits = hs.map((h, i) => [h, i]).filter(([h]) => h.queue && typeof h.queue.dispatch === "function" && h.memoizedState === shown);
-        if (hits.length === 1) { setter = hits[0][0].queue.dispatch; betHookIndex = hits[0][1]; break; }
-    }
-    if (!setter) { LOG("bet amount state not found"); return; }
+    const isHelpers = (p) => p && typeof p.onAmountChange === "function" && p.range && typeof p.range.max === "number";
+    for (let i = 0; f && i < 30 && !isHelpers(f.memoizedProps); i++) f = f.return;
+    if (!f) { LOG("bet helpers not found"); return; }
+    // The range as ui2 works it out (wm), from the state now; the props'
+    // copy is from the last render, kept as a fallback.
+    let { min, max } = f.memoizedProps.range;
     const gi = client.table && client.table.data && client.table.data.gameInfo;
     const me = gi && gi.playerInfo ? gi.playerInfo[client.mySeat] : null;
-    let amount = Math.round(n);
     if (gi && me) {
-        const toCall = Math.max(0, (gi.highBet || 0) - (me.callAmount || 0));
-        const minRaise = toCall + Math.max(gi.topRaise || 0, gi.bigBlind || 0);
-        amount = Math.min(Math.max(amount, minRaise), me.score);
+        const toCall = Math.min(me.score, gi.highBet - me.callAmount);
+        max = me.score;
+        min = Math.max(gi.highBet + gi.topRaise - me.callAmount, Math.min(toCall + gi.bigBlind, me.score));
     }
-    setter(amount);
+    const amount = Math.max(min, Math.min(max, Math.round(n)));
+    f.memoizedProps.onAmountChange(amount);
 }

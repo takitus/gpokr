@@ -13,8 +13,35 @@ export function waitLeft(gap = GAP_MS + 100) {
     return Math.max(0, gap - (Date.now() - lastAt));
 }
 
+const LOG = (...a) => console.log("[gpokr-tools wire]", ...a);
+
+// The players' names, for the log: user id -> name.
+function nameOf(ctx, id) {
+    const st = (ctx.state && ctx.state.get()) || {};
+    if (st.user && Number(st.user.id) === Number(id)) return "me";
+    for (const p of ((st.gameInfo || {}).playerInfo || [])) {
+        if (p && p.user && Number(p.user.id) === Number(id)) return p.user.name || p.user.username || String(id);
+    }
+    return id ? "#" + id : "table";
+}
+function shown(payload) {
+    if (typeof payload !== "string") return payload;
+    try { return JSON.parse(payload); } catch (e) { return payload; }
+}
+
+/* Logs every message on the interaction channel that reaches this table,
+ * from anyone (my own come back too, as the server broadcasts them). */
+export function logIncoming(ctx) {
+    return ctx.events.on("InteractionEvent", ({ event }) => {
+        if (!event) return;
+        LOG("recv", event.type, "from", nameOf(ctx, event.fromUserId),
+            "to", nameOf(ctx, event.toUserId), shown(event.payload));
+    });
+}
+
 export function send(ctx, type, payload = "", toUserId = 0) {
     lastAt = Date.now();
+    LOG("send", type, "to", nameOf(ctx, toUserId), shown(payload));
     ctx.actions.interact(type, payload, toUserId);
 }
 

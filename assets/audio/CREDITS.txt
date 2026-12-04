@@ -1,0 +1,11 @@
+sleighbells.mp3
+  The first two shakes (0-0.74s, faded out over the last 0.18s) of
+  "dragon-studio-christmas-sleigh-bells-jingling-451852.mp3" by Dragon Studio.
+  The file name is Pixabay's download naming; check its licence on the
+  source page before release.
+
+present.mp3
+  Synthesised for this project (a muffled thump, a crack, and glass pings).
+
+penguin.mp3
+  Synthesised for this project (a short and a long raspy, nasal honk).

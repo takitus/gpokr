@@ -1,6 +1,6 @@
-/* Table style (the "seatStyle" switch, named for where it started): folded
- * players darkened rather than faded, 4px corners and even spacing on the
- * seats, and the classic add-on's bevels on the frame and buttons. CSS only
+/* Table style (once the "seatStyle" switch, now always on): folded
+ * players darkened rather than faded, 8px corners and even spacing on the
+ * seats, and the classic add-on's bevels on the frame. CSS only
  * (style.css, under html.gpt-seats); this switches the class.
  *
  * ui2 fades a folded seat piece by piece: the avatar goes to 70% opacity over

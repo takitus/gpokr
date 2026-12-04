@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "GPokr Tools",
-	"version": "3.3.0",
+	"version": "3.5.0",
 	"description": "Hand summary, bets by street, custom bet buttons, quick chat, thrown props, celebrations and a 3D table for gpokr's new table.",
 	"permissions": [
 		"storage"

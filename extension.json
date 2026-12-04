@@ -1,7 +1,7 @@
 {
     "id": "takitus-tools",
     "name": "GPokr Tools",
-    "version": "3.3.0",
+    "version": "3.5.0",
     "author": "takitus",
     "description": "Player stats (VPIP/PFR/showdowns), notes and nicknames, hand summary, bet readout by street, custom bet buttons, quick chat, thrown props and celebrations, and a 3D table.",
     "docs": "https://github.com/takitus/gpokr",
@@ -20,6 +20,20 @@
         "storage:account"
     ],
     "settings": [
+        {
+            "key": "table3d",
+            "type": "switch",
+            "label": "3D table and chips",
+            "hint": "WebGL felt, rail and chips under the 2D pieces",
+            "default": true
+        },
+        {
+            "key": "cardStyle",
+            "type": "switch",
+            "label": "Card style",
+            "hint": "Four-colour deck (blue diamonds, green clubs) and the card back",
+            "default": true
+        },
         {
             "key": "showStats",
             "type": "switch",
@@ -81,14 +95,28 @@
             "key": "playerNotes",
             "type": "switch",
             "label": "Nicknames and notes",
-            "hint": "Hover a seat for its nickname and notes (✎ to edit); nicknames replace handles on the player cards and in the * chat buttons",
+            "hint": "Hover a seat for its nickname and notes (✎ to edit); nicknames replace handles on the player cards and in the chat buttons' name menu",
             "default": true
         },
         {
             "key": "quickChat",
             "type": "switch",
             "label": "Quick chat buttons",
-            "hint": "One-tap lines with [playername] and [lastwinner]",
+            "hint": "One-tap lines; each one's ▾ sends it to all, [lastwinner], [playername] or a player at the table",
+            "default": true
+        },
+        {
+            "key": "chatLinks",
+            "type": "switch",
+            "label": "Clickable chat links",
+            "hint": "Web addresses posted in chat open in a new tab",
+            "default": true
+        },
+        {
+            "key": "mute",
+            "type": "switch",
+            "label": "Mute buttons",
+            "hint": "🔇 on chat lines and a muted-players list, for gpokr's own mute (a name › Player settings › Mute chat)",
             "default": true
         },
         {
@@ -118,27 +146,6 @@
             "label": "Celebrations",
             "hint": "Confetti, clap, dance, rail slide and river from the 🥳 button, between hands",
             "default": true
-        },
-        {
-            "key": "cardStyle",
-            "type": "switch",
-            "label": "Card style",
-            "hint": "Four-colour deck (blue diamonds, green clubs) and the card back",
-            "default": true
-        },
-        {
-            "key": "seatStyle",
-            "type": "switch",
-            "label": "Table style",
-            "hint": "Folded players darkened instead of faded, 4px rounded seat corners, even spacing in the player card, and bevels on the frame and buttons",
-            "default": true
-        },
-        {
-            "key": "table3d",
-            "type": "switch",
-            "label": "3D table and chips",
-            "hint": "WebGL felt, rail and chips under the 2D pieces",
-            "default": false
         }
     ]
 }

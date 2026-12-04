@@ -82,9 +82,10 @@ ASSETS="assets"
 # 3d/table3d.js builds a URL for gpokr-logo.svg, and v3's cardStyle builds
 # assets/backs/<style>.png from BACK_STYLES (src/features/cardStyle.js) (a missing one leaves the face-down
 # cards blank, so it's worth failing the build over). Models are found at
-# runtime, not hardcoded, so they're deliberately absent. The two entry points
+# runtime, not hardcoded, so they're deliberately absent. The cabin's stone
+# maps (assets/textures/) are loaded by a fixed URL in 3d/table3d.js. The two entry points
 # the shim reaches by URL rather than through manifest.json ride along here too.
-REQUIRED_ASSETS="shim/boot.js src/index.js extension.json assets/gpokr-logo.svg assets/backs/rosette.png assets/backs/lattice.png assets/backs/fan.png assets/backs/deco.png"
+REQUIRED_ASSETS="shim/boot.js src/index.js extension.json assets/gpokr-logo.svg assets/backs/rosette.png assets/backs/lattice.png assets/backs/fan.png assets/backs/deco.png assets/textures/stone_wall_diff.jpg assets/textures/stone_wall_nor.jpg"
 
 cp $VERBATIM "$STAGE/"
 cp -R icons "$STAGE/icons"
